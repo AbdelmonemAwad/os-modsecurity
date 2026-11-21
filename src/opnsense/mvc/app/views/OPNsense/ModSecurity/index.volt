@@ -156,6 +156,7 @@
 
         /* why an exclusion is not given to Apache: common.check_exclusions' reason */
         const ex_reasons = {
+            'site': "{{ lang._('its site disabled or not published') }}",
             'rules': "{{ lang._('rule ids Apache is not given') }}",
             'path': "{{ lang._('a path that is not one') }}",
             'target': "{{ lang._('a name that is not one') }}",

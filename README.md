@@ -74,8 +74,8 @@ installed), one page, off by default:
   host names as its paranoia rule is. Never taken away, refused at the save and at the grid's switch: the Core
   Rule Set's start (901xxx), its anomaly scores' evaluation (949xxx, 959xxx) and its reports (980xxx), any of
   which would turn a site's Blocking off whatever its findings, and this plugin's own rules (18000 to 19999). An
-  exclusion of a site not published, or one Apply cannot give Apache (a config.xml no Save checked), is left
-  out and named under the cards. A site an exclusion names cannot be deleted until the exclusion is (OPNsense's
+  enabled exclusion of a site disabled or not published, or one Apply cannot give Apache (a config.xml no Save
+  checked), is left out and named under the cards. A site an exclusion names cannot be deleted until the exclusion is (OPNsense's
   own check of an item in use).
 - **the Incidents tab** - what the rules found, newest first, read from the audit log through configd (it is
   root's): each request ModSecurity refused (*blocked*), each one a rule matched that passed - in Detection
@@ -87,8 +87,8 @@ installed), one page, off by default:
   64 MiB read back from the newest day; searched and paged as OPNsense's own grids are. Only a request's path
   is shown - never its query, its headers or the text a rule matched in it, which can hold a password. A row's
   **Exclude** adds the narrowest exclusion it can - its site, its rules, its path, and the one parameter,
-  cookie or header every finding was in where the rules said one - not enabled, to be read and turned on in
-  Exclusions, then applied.
+  cookie or header every finding was in where each said one - none where a finding names no target, as a
+  content type or a method - not enabled, to be read and turned on in Exclusions, then applied.
 - **paranoia levels** - 1 to 4, the Core Rule Set's own: level 1 for a new site, the fewest false
   positives; each level up runs more rules. Set for each site by a rule before the Core Rule Set's start
   (ids 19001 and on), by the host name its request names, which Apache chose the site by.
@@ -240,7 +240,7 @@ The page then says it was installed by hand.
 ## What is tested
 
 **The second part** - on 2026-11-22, from this branch, away from an appliance, under Python 3.14, PHP 8.5 and
-node 24: `tools/test-setup.py` 303 checks (the shared table of rule ids, content types and body limits; each
+node 24: `tools/test-setup.py` 304 checks (the shared table of rule ids, content types and body limits; each
 site's methods, further content types and limits read and refused as the model refuses them; the exclusions
 given to Apache and those left out by their reasons, at most 999; the paranoia rule with a site's methods and
 content types after the Core Rule Set's own, and a site of none of its own as the first part wrote it; the
@@ -249,9 +249,9 @@ rule; the limits in the virtual hosts; the status's exclusions left out and the 
 `tools/test-crs.py` 85 (the newest of 4, the line a version is of, Install of the newest of 4 and back to 4.25,
 never an older release of a line, an archive by hand of the line followed, and the daily follow - off, not by
 itself, of another line, nothing installed, installed and applied, the newest already there, unsigned - each
-kept for the page); `tools/test-incidents.py` 16 (audit logs written as ModSecurity 2.9 writes them in JSON:
+kept for the page); `tools/test-incidents.py` 18 (audit logs written as ModSecurity 2.9 writes them in JSON:
 blocked, detected and logged for its status, each rule once with its id, the evaluation and reports left out,
-the score, a site by a name, by a wildcard and none, the one target of every finding, no query, header or
+the score, a site by a name, by a wildcard and none, the one target of every finding and none where one finding has no target, no query, header or
 matched text passed on, newest first across days, the rows and bytes read bounded); `tools/test-model.php` 217
 (an exclusion's ids, a range with a name, the further content types and the body limits refused on their
 fields, only where they changed; the model's methods, lines, rules never taken away and bounds in step with

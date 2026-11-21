@@ -115,8 +115,10 @@ def clip(text):
 
 def findings(messages):
     """(rules [{id, msg, severity}] each once, the targets they were found in {(kind, name)}, the anomaly
-    score or None) of an audit record's messages."""
-    rules, targets, score, seen = [], set(), None, set()
+    score or None) of an audit record's messages. The targets are none where a finding said no target: an
+    exclusion of one target would leave that finding - a content type, a method, a parameter's name - to
+    refuse the request still."""
+    rules, targets, score, seen, untargeted = [], set(), None, set(), False
     for message in messages:
         if not isinstance(message, str):
             continue
@@ -131,12 +133,14 @@ def findings(messages):
             if found and score is None:
                 score = int(found.group(1))
             continue
-        for kind, name in FOUND_IN.findall(parts.get('data', '')):
+        found = FOUND_IN.findall(parts.get('data', ''))
+        untargeted = untargeted or not found
+        for kind, name in found:
             targets.add((KINDS[kind], name))
         if rule not in seen:
             seen.add(rule)
             rules.append({'id': rule, 'msg': clip(parts.get('msg', '')), 'severity': parts.get('severity', '')})
-    return rules, targets, score
+    return rules, set() if untargeted else targets, score
 
 
 def site_of(host, entries):

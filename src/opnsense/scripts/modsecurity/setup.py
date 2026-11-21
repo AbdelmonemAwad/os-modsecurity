@@ -301,7 +301,7 @@ def plan(root, conf, entries, listen_found=None, run=subprocess.run):
         usable = usable[:SITES_MAX]
     if not usable:
         raise Refused('nosite', skipped=skipped)
-    excluded, ex_skipped = common.check_exclusions(usable, common.exclusions(root))
+    excluded, ex_skipped = common.check_exclusions(usable, common.exclusions(root), entries)
     if len(excluded) > EXCLUSIONS_MAX:
         ex_skipped.extend({'uuid': e['uuid'], 'description': e['description'], 'names': e['names'], 'reason': 'many'}
                           for e in excluded[EXCLUSIONS_MAX:])

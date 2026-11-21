@@ -209,6 +209,7 @@
  "installed by hand",
  "installed the Core Rule Set %s",
  "its certificate is not in System: Trust with its private key",
+ "its site disabled or not published",
  "logged for its status",
  "more exclusions than one Apache is given",
  "more sites than one Apache is given",

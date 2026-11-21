@@ -366,16 +366,24 @@ def exclusions(root):
     return out
 
 
-def check_exclusions(usable, entries):
+def check_exclusions(usable, entries, sites=()):
     """The exclusions Apache is given and those it is not: (usable, skipped). Each usable one gains 'ids'
-    (rule_ids()) and 'names' (its site's). Those of a site not published are in neither, and so are disabled
-    ones; each skipped one is named with a reason: rules (no id, a range backwards, more than RULES_MAX, or
-    one of PROTECTED), path (no path from /), target (no name of a parameter, a cookie or a header), range
-    (a range with a target: ModSecurity takes a target off one rule at a time)."""
+    (rule_ids()) and 'names' (its site's). Disabled ones are in neither; each skipped one is named with a
+    reason: site (its site disabled or not published, named by sites, the Sites tab's), rules (no id, a range
+    backwards, more than RULES_MAX, or one of PROTECTED), path (no path from /), target (no name of a
+    parameter, a cookie or a header), range (a range with a target: ModSecurity takes a target off one rule
+    at a time)."""
     published = {s['uuid']: s for s in usable}
+    known = {s['uuid']: s for s in sites}
     good, skipped = [], []
     for item in entries:
-        if not item['enabled'] or item['site'] not in published:
+        if not item['enabled']:
+            continue
+        if item['site'] not in published:
+            # enabled and saved, yet its site gives Apache nothing to exclude it from: said, not dropped unseen
+            skipped.append({'uuid': item['uuid'], 'description': item['description'],
+                            'names': known[item['site']]['names'] if item['site'] in known else [],
+                            'reason': 'site'})
             continue
         reason = ''
         ids = rule_ids(item['rules'])

@@ -29,7 +29,7 @@ import setup  # noqa: E402
 
 def counts(conf, entries, root):
     usable, skipped = common.check_sites(conf, entries, root)
-    excluded, ex_skipped = common.check_exclusions(usable, common.exclusions(root))
+    excluded, ex_skipped = common.check_exclusions(usable, common.exclusions(root), entries)
     return {
         'exclusions': len(excluded),
         'sites': len(entries),

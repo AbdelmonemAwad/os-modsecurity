@@ -526,12 +526,13 @@ check('the backend, left to right', formatters.backend(null, {backend: 'http://1
 
 /* the exclusions not given to Apache, and the line followed */
 status(Object.assign({}, base, {ex_skipped: [{uuid: 'x1', description: 'Scores', names: ['www.example.com'], reason: 'rules'},
-    {uuid: 'x2', description: '', names: ['<b>shop</b>'], reason: 'range'}, {uuid: 'x3', description: '', names: [], reason: 'many'}],
+    {uuid: 'x2', description: '', names: ['<b>shop</b>'], reason: 'range'}, {uuid: 'x3', description: '', names: [], reason: 'many'},
+    {uuid: 'x4', description: 'Off', names: ['off.example.com'], reason: 'site'}],
     crs_follow: {line: '4.25', auto: true, last: {at: 1795000000, line: '4.25', status: 'current', version: '4.25.2'}}}));
 check('each exclusion not given to Apache, by its description or its site\'s first name, with its reason - as text',
     [shown('ms-ex-skipped'), element('ms-ex-skipped').inner.indexOf('<b>') === -1],
     ['Exclusions not given to Apache: Scores (rule ids Apache is not given), <b>shop</b> (a range of rules with a name), ' +
-        'x3 (more exclusions than one Apache is given).', true]);
+        'x3 (more exclusions than one Apache is given), Off (its site disabled or not published).', true]);
 check('the line followed by itself, and what its daily check last found', shown('ms-crs-follow'),
     'Each day, the newest signed release of the line is installed and applied while the Web Application Firewall is on. ' +
     'Last checked ' + at + ': the newest release, 4.25.2, is installed.');

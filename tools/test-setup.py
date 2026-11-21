@@ -326,9 +326,15 @@ for name, item, reason in (('no rule id', exclusion(rules=''), 'rules'),
     got = common.check_exclusions(usable, [item])
     check('an exclusion left out, %s: %s' % (name, reason), [got[0], [x['reason'] for x in got[1]]], [[], [reason]])
 got = common.check_exclusions(usable, [exclusion(), exclusion(uuid='e2', enabled=False), exclusion(uuid='e3', site='nosuch')])
-check('an exclusion of a site published given with its site\'s names; a disabled one and one of no site in neither',
-      [[(x['uuid'], x['ids'], x['names']) for x in got[0]], got[1]],
-      [[('e1', [(942100, 942100)], ['www.example.com', 'example.com'])], []])
+check('an exclusion of a site published given with its site\'s names; a disabled one in neither, one of no site '
+      'skipped for its site', [[(x['uuid'], x['ids'], x['names']) for x in got[0]],
+                               [(x['uuid'], x['names'], x['reason']) for x in got[1]]],
+      [[('e1', [(942100, 942100)], ['www.example.com', 'example.com'])], [('e3', [], 'site')]])
+off = one(uuid='0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4efd', enabled=False, names=['off.example.com'])
+got = common.check_exclusions(usable, [exclusion(site=off['uuid']), exclusion(uuid='e2', enabled=False, site=off['uuid'])],
+                              usable + [off])
+check('an enabled exclusion of a disabled site: skipped for its site, named by that site; a disabled one not said',
+      [got[0], [(x['uuid'], x['names'], x['reason']) for x in got[1]]], [[], [('e1', ['off.example.com'], 'site')]])
 twice = common.check_sites(conf, [one(), one(uuid='0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4efe', names=['example.com'])], root)
 check('a name another site has: the later one left out, the name said', [[s['description'] for s in twice[0]],
                                                                           [(s['reason'], s['detail']) for s in twice[1]]],
@@ -436,12 +442,13 @@ check('the exclusions: after the marker and before the Core Rule Set, ids from 1
 check('the exclusions between the marker and the Core Rule Set\'s rules', [
     lines.index('SecMarker OS_MODSECURITY_SITES') < lines.index(excluding[0]),
     lines.index(excluding[-1]) < next(i for i, x in enumerate(lines) if x.startswith('IncludeOptional'))], [True, True])
-check('the exclusions left out, by their reasons', [(x['description'], x['reason']) for x in facts['ex_skipped']],
-      [('Scores', 'rules'), ('A range with a name', 'range')])
+check('the exclusions left out, by their reasons - one of a site not published said for its site',
+      [(x['description'], x['reason']) for x in facts['ex_skipped']],
+      [('Scores', 'rules'), ('Of a site not published', 'site'), ('A range with a name', 'range')])
 saved_max = setup.EXCLUSIONS_MAX
 setup.EXCLUSIONS_MAX = 1
 check('more exclusions than one Apache is given: the later ones left out, said', [x['reason'] for x in setup.plan(
-    root, conf, entries, WHERE)['ex_skipped']], ['rules', 'range', 'many'])
+    root, conf, entries, WHERE)['ex_skipped']], ['rules', 'site', 'range', 'many'])
 setup.EXCLUSIONS_MAX = saved_max
 http_hosts = block(httpd, '<VirtualHost *:80>')
 https_hosts = block(httpd, '<VirtualHost *:443>')
@@ -948,7 +955,8 @@ check('a site left out, said with its reason; the interfaces by their descriptio
 check('no conflict with the GUI on its LAN; not an XGS appliance', [got['conflicts'], got['xgs']], [[], False])
 check('the exclusions left out, by their reasons; the line followed, by itself, never checked yet', [
     [(x['description'], x['reason']) for x in got['ex_skipped']], got['crs_follow']],
-    [[('Scores', 'rules'), ('A range with a name', 'range')], {'line': '4.25', 'auto': True, 'last': None}])
+    [[('Scores', 'rules'), ('Of a site not published', 'site'), ('A range with a name', 'range')],
+     {'line': '4.25', 'auto': True, 'last': None}])
 common.write_json(common.STATE + '/crs-auto.json', {'at': 5, 'line': '4.25', 'status': 'current', 'version': '4.25.2',
                                                     'message': 'x', 'other': 'not passed on'})
 check('what the daily check last found, as it kept it', status.status(CONFIG)['crs_follow']['last'],

@@ -134,6 +134,15 @@ check('a rule matched and the request passed: detected, a site by its wildcard -
     detected['action'], detected['site'], detected['time'], detected['method'], [r['id'] for r in detected['rules']]],
     ['detected', INTRANET, 1795248300, 'POST', [932100, 942100]])
 check('findings in a parameter and a cookie: no one target to offer', [detected['target_type'], detected['target']], ['', ''])
+check('a finding in a parameter and one with no target: no target to offer, its exclusion would not stop the other',
+      incidents.findings([message(942100, 'SQL Injection Attack Detected via libinjection',
+                                  data='Matched Data: x found within ARGS:id: x'),
+                          message(920420, 'Request content type is not allowed by policy', 'CRITICAL',
+                                  'Matched Data: |text/plain| found within TX:content_type: |text/plain|')])[1], set())
+check('findings all in one parameter: that target', incidents.findings([
+    message(942100, 'SQL Injection Attack Detected via libinjection', data='Matched Data: x found within ARGS:id: x'),
+    message(932100, 'Remote Command Execution: Unix Command Injection', 'CRITICAL',
+            'Matched Data: ;ls found within ARGS:id: ;ls')])[1], {('args', 'id')})
 logged = rows[1]
 check('no rule, kept for its status: logged, a host no site has, its path not one an exclusion takes', [
     logged['action'], logged['site'], logged['site_name'], logged['host'], logged['status'], logged['rules'],
