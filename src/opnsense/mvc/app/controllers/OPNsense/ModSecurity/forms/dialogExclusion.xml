@@ -1,0 +1,48 @@
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+-->
+<form>
+    <field>
+        <id>exclusion.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+    </field>
+    <field>
+        <id>exclusion.site</id>
+        <label>Site</label>
+        <type>dropdown</type>
+        <help>The site whose requests this exclusion is for. Its other sites keep every rule.</help>
+    </field>
+    <field>
+        <id>exclusion.rules</id>
+        <label>Rule ids</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>The rules of the Core Rule Set taken away, by their ids as the Incidents tab names them - 942100 - or a range of them, 942100-942999. Never the Core Rule Set's own start, its anomaly scores' evaluation or its reports: taking one of those away would turn Blocking off.</help>
+    </field>
+    <field>
+        <id>exclusion.path</id>
+        <label>Only under the path</label>
+        <type>text</type>
+        <help>Only for requests whose path starts with this one, such as /api/ or /admin/upload.php - the path without its query, as the browser sent it, letters and digits as they are written. Empty: every request of the site.</help>
+    </field>
+    <field>
+        <id>exclusion.target_type</id>
+        <label>Only for a</label>
+        <type>dropdown</type>
+        <help>With a name below: the rules go on inspecting everything else of the request, and leave this parameter, cookie or header alone - the narrowest exclusion there is, the one to choose where the Incidents tab names where the rule found what it found.</help>
+    </field>
+    <field>
+        <id>exclusion.target</id>
+        <label>Name</label>
+        <type>text</type>
+        <help>The name of the parameter, cookie or header the rules leave alone, such as password or session_id. Empty: the rules are taken away whole. With a name, give single rule ids, not ranges.</help>
+    </field>
+    <field>
+        <id>exclusion.description</id>
+        <label>Description</label>
+        <type>text</type>
+    </field>
+</form>

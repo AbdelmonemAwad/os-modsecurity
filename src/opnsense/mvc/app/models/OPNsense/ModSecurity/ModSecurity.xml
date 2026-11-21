@@ -44,6 +44,22 @@
                 <MaximumValue>65535</MaximumValue>
                 <ValidationMessage>A port, from 1 to 65535, or empty for none.</ValidationMessage>
             </https_port>
+            <!-- The Core Rule Set's line Install takes (settled point 4b): the 4.25 line, its security fixes
+                 as backports with fewer changes to its rules, or the newest release of 4; common.py CRS_LINES. -->
+            <crs_line type="OptionField">
+                <Required>Y</Required>
+                <Default>4.25</Default>
+                <OptionValues>
+                    <line425 value="4.25">The 4.25 line: its security fixes, the fewest new false positives</line425>
+                    <line4 value="4">The newest release of 4</line4>
+                </OptionValues>
+            </crs_line>
+            <!-- The plan's periodic download: each day, the newest signed release of the line installed and
+                 applied while the plugin is on (crs.py auto). -->
+            <crs_auto type="BooleanField">
+                <Required>Y</Required>
+                <Default>1</Default>
+            </crs_auto>
         </general>
         <!-- The sites published through the firewall, each received here, inspected and passed to its
              backend (svc-2-20). -->
@@ -101,7 +117,104 @@
                     <Required>Y</Required>
                     <Default>1</Default>
                 </verify>
+                <!-- The methods the Core Rule Set lets through for the site (tx.allowed_methods, its rule
+                     911100); its own four by default. common.py METHODS. -->
+                <methods type="OptionField">
+                    <Required>Y</Required>
+                    <Multiple>Y</Multiple>
+                    <Default>GET,HEAD,POST,OPTIONS</Default>
+                    <OptionValues>
+                        <GET>GET</GET>
+                        <HEAD>HEAD</HEAD>
+                        <POST>POST</POST>
+                        <OPTIONS>OPTIONS</OPTIONS>
+                        <PUT>PUT</PUT>
+                        <PATCH>PATCH</PATCH>
+                        <DELETE>DELETE</DELETE>
+                        <PROPFIND>PROPFIND</PROPFIND>
+                        <PROPPATCH>PROPPATCH</PROPPATCH>
+                        <MKCOL>MKCOL</MKCOL>
+                        <COPY>COPY</COPY>
+                        <MOVE>MOVE</MOVE>
+                        <LOCK>LOCK</LOCK>
+                        <UNLOCK>UNLOCK</UNLOCK>
+                        <REPORT>REPORT</REPORT>
+                    </OptionValues>
+                </methods>
+                <!-- Request content types the site takes beside the Core Rule Set's own list (its rule
+                     920420): added to it, never put in its place. common.py CONTENT_TYPE. -->
+                <content_types type="CSVListField">
+                    <Required>N</Required>
+                    <Mask>/^[A-Za-z0-9][A-Za-z0-9!#$&amp;^_.+-]{0,63}\/[A-Za-z0-9][A-Za-z0-9!#$&amp;^_.+-]{0,126}$/</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Content types, such as text/plain or application/octet-stream.</ValidationMessage>
+                </content_types>
+                <!-- The site's own request body limits, in its virtual hosts: with files, in MiB; without, in
+                     KiB. Empty: modsecurity.conf's, 12.5 MiB and 128 KiB. -->
+                <body_limit type="IntegerField">
+                    <Required>N</Required>
+                    <MinimumValue>1</MinimumValue>
+                    <MaximumValue>1024</MaximumValue>
+                    <ValidationMessage>A size in MiB, from 1 to 1024, or empty for 12.5 MiB.</ValidationMessage>
+                </body_limit>
+                <body_nofiles type="IntegerField">
+                    <Required>N</Required>
+                    <MinimumValue>1</MinimumValue>
+                    <MaximumValue>1048576</MaximumValue>
+                    <ValidationMessage>A size in KiB, from 1 to 1048576, or empty for 128 KiB.</ValidationMessage>
+                </body_nofiles>
             </site>
         </sites>
+        <!-- The rule exclusions: rules of the Core Rule Set taken away from one site's requests - all of
+             them, those under a path, or for one parameter, cookie or header only (common.check_exclusions,
+             library Exclusion). -->
+        <exclusions>
+            <exclusion type="ArrayField">
+                <enabled type="BooleanField">
+                    <Required>Y</Required>
+                    <Default>1</Default>
+                </enabled>
+                <description type="DescriptionField">
+                    <Required>N</Required>
+                </description>
+                <site type="ModelRelationField">
+                    <Model>
+                        <sites>
+                            <source>OPNsense.ModSecurity.ModSecurity</source>
+                            <items>sites.site</items>
+                            <display>hostnames</display>
+                        </sites>
+                    </Model>
+                    <Required>Y</Required>
+                    <ValidationMessage>Choose the site whose requests this exclusion is for.</ValidationMessage>
+                </site>
+                <!-- Rule ids and ranges of them, as the Incidents tab names them. -->
+                <rules type="CSVListField">
+                    <Required>Y</Required>
+                    <Mask>/^[0-9]{1,7}(-[0-9]{1,7})?$/</Mask>
+                    <MaskPerItem>Y</MaskPerItem>
+                    <ValidationMessage>Rule ids, such as 942100, or ranges of them, such as 942100-942999.</ValidationMessage>
+                </rules>
+                <path type="TextField">
+                    <Required>N</Required>
+                    <Mask>/^\/[A-Za-z0-9._~%\/-]{0,255}$/</Mask>
+                    <ValidationMessage>A path from /, such as /api/ - letters, digits and . _ ~ % - / only.</ValidationMessage>
+                </path>
+                <target_type type="OptionField">
+                    <Required>Y</Required>
+                    <Default>args</Default>
+                    <OptionValues>
+                        <args>Parameter</args>
+                        <cookie>Cookie</cookie>
+                        <header>Request header</header>
+                    </OptionValues>
+                </target_type>
+                <target type="TextField">
+                    <Required>N</Required>
+                    <Mask>/^[A-Za-z0-9_.\[\]-]{1,128}$/</Mask>
+                    <ValidationMessage>A name, such as password or session_id - letters, digits and _ . [ ] - only.</ValidationMessage>
+                </target>
+            </exclusion>
+        </exclusions>
     </items>
 </model>

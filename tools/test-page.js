@@ -15,7 +15,10 @@
  * (settled point 8a), the sites not published and why, the last Apply refused - every value written as text,
  * so markup in one is shown and never run; an answer that cannot be read; Settings' Core Rule Set line and
  * its button; Apply from Settings (saved first) and from Sites, said under each; the Core Rule Set's
- * install, said; and the grid's columns.
+ * install, said; the grid's columns; the exclusions not given to Apache and why; the line followed and what
+ * its daily check last found; the Exclusions grid on its API and its columns; the Incidents grid - its time,
+ * site, request, action and score, its rules, a value written as the API escaped it and never run - and a
+ * row's Exclude, an exclusion added not enabled with the row's site, rules, path and target.
  *
  *   node tools/test-page.js
  */
@@ -183,9 +186,13 @@ function wrap(nodes) {
             nodes.forEach(n => (n.handlers.click = fn));
             return w;
         },
-        on(event, fn) {
-            nodes.forEach(n => (n.handlers[event] = fn));
+        on(event, selector, fn) {
+            nodes.forEach(n => (n.handlers[event] = typeof selector === 'function' ? selector : fn));
+            nodes.forEach(n => (n.delegated = typeof selector === 'function' ? null : selector));
             return w;
+        },
+        data(name) {
+            return nodes.length ? nodes[0].attrs['data-' + name] : undefined;
         },
         tab() {
             return w;
@@ -517,10 +524,100 @@ check('a certificate: HTTPS and its name; none: plain HTTP', [formatters.certifi
 check('the backend, left to right', formatters.backend(null, {backend: 'http://192.0.2.10:8080'}),
     '<span dir="ltr">http://192.0.2.10:8080</span>');
 
+/* the exclusions not given to Apache, and the line followed */
+status(Object.assign({}, base, {ex_skipped: [{uuid: 'x1', description: 'Scores', names: ['www.example.com'], reason: 'rules'},
+    {uuid: 'x2', description: '', names: ['<b>shop</b>'], reason: 'range'}, {uuid: 'x3', description: '', names: [], reason: 'many'}],
+    crs_follow: {line: '4.25', auto: true, last: {at: 1795000000, line: '4.25', status: 'current', version: '4.25.2'}}}));
+check('each exclusion not given to Apache, by its description or its site\'s first name, with its reason - as text',
+    [shown('ms-ex-skipped'), element('ms-ex-skipped').inner.indexOf('<b>') === -1],
+    ['Exclusions not given to Apache: Scores (rule ids Apache is not given), <b>shop</b> (a range of rules with a name), ' +
+        'x3 (more exclusions than one Apache is given).', true]);
+check('the line followed by itself, and what its daily check last found', shown('ms-crs-follow'),
+    'Each day, the newest signed release of the line is installed and applied while the Web Application Firewall is on. ' +
+    'Last checked ' + at + ': the newest release, 4.25.2, is installed.');
+status(Object.assign({}, base, {crs_follow: {line: '4', auto: true, last: {at: 1795000000, status: 'failed', code: 'badsig',
+    detail: 'crs-4.31.2'}}}));
+check('the daily check refused a release: said in the words of Install\'s refusals', shown('ms-crs-follow').split(': ').slice(1).join(': '),
+    'The release\'s signature does not verify with a release key of this firewall: crs-4.31.2.');
+status(Object.assign({}, base, {crs_follow: {line: '4.25', auto: false, last: null}}));
+check('the line not followed by itself, never checked', shown('ms-crs-follow'),
+    'The line is not followed by itself: only Install takes a new release.');
+status(Object.assign({}, base, {crs_follow: {line: '4.25', auto: true, last: {at: 1, status: 'otherline', version: '4.31.0'}}}));
+check('a Core Rule Set of another line: said', shown('ms-crs-follow').split(': ').slice(-2).join(': '),
+    'nothing changed: the Core Rule Set installed is of another line - Install takes the line chosen.');
+status(base);
+check('no exclusion left out, no line followed known: nothing said', [shown('ms-ex-skipped'), shown('ms-crs-follow')], [null, null]);
+answers[RECONFIGURE] = {status: 'ok', state: 'running', sites: 2, exclusions: 3, current: base};
+element('applyExclusionsAct').handlers.click();
+check('Exclusions\' Apply: the sites published and the exclusions in force, said under it', shown('ms-exclusions-result'),
+    'Applied. Sites published: 2. Exclusions in force: 3.');
+
+/* the Exclusions grid */
+check('the Exclusions grid on its API', [element('grid-exclusions').grid.search, element('grid-exclusions').grid.add,
+    element('grid-exclusions').grid.toggle], ['/api/modsecurity/settings/search_exclusions', '/api/modsecurity/settings/add_exclusion/',
+    '/api/modsecurity/settings/toggle_exclusion/']);
+const exf = element('grid-exclusions').grid.options.formatters;
+check('its rule ids and path left to right, none said as every request; its target with its kind, none the whole request', [
+    exf.ltr({id: 'rules'}, {rules: '942100,941100-941199'}), exf.ltr({id: 'path'}, {path: ''}),
+    exf.target(null, {target_type: 'cookie', target: 'sid'}), exf.target(null, {target_type: 'args', target: ''})], [
+    '<span dir="ltr">942100, 941100-941199</span>', '<span class="text-muted">every request</span>',
+    'cookie <span dir="ltr">sid</span>', '<span class="text-muted">the whole request</span>']);
+
+/* the Incidents grid, and a row's Exclude */
+check('the Incidents grid on its API, read only', [element('grid-incidents').grid.search, element('grid-incidents').grid.set,
+    element('grid-incidents').grid.options.selection], ['/api/modsecurity/service/search_incidents', undefined, false]);
+const inf = element('grid-incidents').grid.options.formatters;
+const row = {id: 'aB3@x-1', time: 1795000000, site: 'u1', site_name: 'www.example.com', host: 'www.example.com', client: '198.51.100.7',
+    method: 'GET', path: '/search/&lt;script&gt;', status: 403, action: 'blocked', score: 10, rules: '942100, 941100',
+    messages: '942100 SQL Injection Attack &quot;x&quot;; 941100 XSS', exclude_path: '/search', target_type: 'args', target: 'q'};
+check('a row: its time, its site, its request as the API escaped it, its action and score, its rules with their messages',
+    [inf.time(null, row), inf.site(null, row), inf.request(null, row), inf.action(null, row), inf.rules(null, row)],
+    [at, '<span dir="ltr">www.example.com</span>', '<span dir="ltr"><code>GET</code> /search/&lt;script&gt;</span>',
+        '<span class="text-danger">blocked</span> <span class="text-muted">score 10</span>',
+        '<span dir="ltr" title="942100 SQL Injection Attack &quot;x&quot;; 941100 XSS">942100, 941100</span>']);
+check('a host no site has; a row passed with no score; one logged for its status, no rule', [
+    inf.site(null, Object.assign({}, row, {site_name: '', host: 'unknown.example.net'})),
+    inf.action(null, Object.assign({}, row, {action: 'detected', score: null})),
+    inf.action(null, Object.assign({}, row, {action: 'logged', score: null})), inf.rules(null, Object.assign({}, row, {rules: ''}))],
+    ['<span class="text-muted">no site</span> <span dir="ltr">unknown.example.net</span>', '<span class="text-warning">detected</span>',
+        '<span class="text-muted">logged for its status</span>', '-']);
+const button = inf.exclude(null, row);
+check('Exclude where the row has a site and rules, none otherwise; its key only letters, digits and @ _ -', [
+    button.indexOf('data-row="aB3@x-1"') > 0, inf.exclude(null, Object.assign({}, row, {site: ''})),
+    inf.exclude(null, Object.assign({}, row, {id: 'z1', rules: ''})),
+    inf.exclude(null, Object.assign({}, row, {id: 'a"b><i'})).indexOf('data-row="abi"') > 0], [true, '', '', true]);
+check('the Incidents grid\'s Exclude handled where its buttons are', element('grid-incidents').delegated, '.ms-exclude');
+inf.exclude(null, row);
+const ADD = '/api/modsecurity/settings/add_exclusion';
+answers[ADD] = {result: 'saved', uuid: 'x9'};
+asked.length = 0;
+const reloads = element('grid-exclusions').reloads;
+const target = new Node('button');
+target.attrs['data-row'] = 'aB3@x-1';
+element('grid-incidents').handlers.click.call({tagName: 'button', node: target});
+check('Exclude: an exclusion added, not enabled, with the row\'s site, rules, path and target, and the time in its description',
+    asked[0], ['POST', ADD, {exclusion: {enabled: '0', site: 'u1', rules: '942100,941100', path: '/search', target_type: 'args',
+        target: 'q', description: 'From an incident of ' + at}}]);
+check('said, and the Exclusions grid read again', [shown('ms-incidents-result'), element('ms-incidents-result').attrs.class,
+    element('grid-exclusions').reloads - reloads],
+    ['An exclusion was added, not enabled yet: read it in Exclusions, enable it, then Apply.', 'text-muted', 1]);
+answers[ADD] = {result: 'failed', validations: {'exclusion.rules': 'x'}};
+element('grid-incidents').handlers.click.call({tagName: 'button', node: target});
+check('not added: said in red with what the model said', [shown('ms-incidents-result'), element('ms-incidents-result').attrs.class],
+    ['The exclusion could not be added: {"exclusion.rules":"x"}', 'text-danger']);
+asked.length = 0;
+const stranger = new Node('button');
+stranger.attrs['data-row'] = 'nosuch';
+element('grid-incidents').handlers.click.call({tagName: 'button', node: stranger});
+check('Exclude of a row the page has not drawn: nothing asked', asked, []);
+
 /* the template around the script */
 check('the page kit\'s blocks', [volt.indexOf('KIT-CSS-BEGIN') > 0, volt.indexOf('KIT-JS-BEGIN') > 0], [true, true]);
-check('the dialog and the credit', [volt.indexOf('\'fields\': formDialogSite, \'id\': \'DialogSite\'') > 0,
-    volt.indexOf('partial("OPNsense/ModSecurity/credit")') > 0], [true, true]);
+check('the dialogs and the credit', [volt.indexOf('\'fields\': formDialogSite, \'id\': \'DialogSite\'') > 0,
+    volt.indexOf('\'fields\': formDialogExclusion, \'id\': \'DialogExclusion\'') > 0,
+    volt.indexOf('partial("OPNsense/ModSecurity/credit")') > 0], [true, true, true]);
+check('the tabs: Sites, Exclusions, Incidents and Settings', (volt.match(/data-toggle="tab" href="#(\w+)"/g) || []).map(
+    x => x.split('#')[1].slice(0, -1)), ['sites', 'exclusions', 'incidents', 'settings']);
 
 console.log(failed ? failed + ' of ' + checks + ' checks failed' : checks + ' checks passed');
 process.exit(failed ? 1 : 0);

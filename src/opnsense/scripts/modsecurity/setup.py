@@ -70,6 +70,9 @@ MPMS = (('mpm_event_module', 'mod_mpm_event.so', 'event'), ('mpm_worker_module',
 # The site rules' ids: 19001 for the first site (httpd.conf; 19000 is modsecurity.conf's), 19899 at most.
 RULE_BASE = 19000
 SITES_MAX = 899
+# The exclusions' rules: 18001 for the first, 18999 at most.
+EXCLUSION_BASE = 18000
+EXCLUSIONS_MAX = 999
 
 # How long Apache is given to come up after a start, and to finish a graceful restart after a reload. Each
 # wait ends as soon as Apache shows it is done - its pid file written after it bound; its MPM's "resuming
@@ -231,7 +234,9 @@ def server_names(site):
 
 
 def site_context(usable, conf, certs):
-    """Each usable site as the template takes it, in the order of the Sites tab."""
+    """Each usable site as the template takes it, in the order of the Sites tab. Its methods and content
+    types only where they are not the Core Rule Set's own, and its body limits only where it has its own: a
+    site as phase 1 made it is written as phase 1 wrote it."""
     out = []
     for index, site in enumerate(usable, start=1):
         names = site['names']
@@ -240,7 +245,13 @@ def site_context(usable, conf, certs):
         http = None
         if conf['http_port']:
             http = 'redirect' if site['tls'] else 'serve'
+        given = site.get('methods') or list(common.CRS_METHODS)
+        further = site.get('content_types') or []
         out.append({
+            'methods': ' '.join(given) if given != list(common.CRS_METHODS) else '',
+            'content_types': ' '.join('|%s|' % t for t in list(common.CRS_CONTENT_TYPES) + further) if further else '',
+            'body': site['body_limit'] * 1048576 if site.get('body_limit') else None,
+            'body_nofiles': site['body_nofiles'] * 1024 if site.get('body_nofiles') else None,
             'uuid': site['uuid'], 'rule': RULE_BASE + index, 'servername': servername, 'aliases': aliases,
             'rx': common.server_name_rx(names), 'engine': common.MODES[site['mode']],
             'paranoia': site['paranoia'], 'http': http, 'https': bool(cert),
@@ -248,6 +259,23 @@ def site_context(usable, conf, certs):
             'url': site['parsed']['url'], 'tls_backend': site['parsed']['tls'], 'verify': site['verify'],
             'https_suffix': '' if conf['https_port'] == 443 else ':%d' % (conf['https_port'] or 0),
         })
+    return out
+
+
+def exclusion_context(usable):
+    """Each exclusion as the template takes it, in the order of the Exclusions tab: its rule's id, its site's
+    names as the paranoia rules match them, its path, and ModSecurity's ctl actions - the rules taken away from
+    the request, or a target taken off each of them."""
+    out = []
+    for index, item in enumerate(usable, start=1):
+        if item['target']:
+            target = '%s:%s' % (common.TARGETS[item['target_type']], item['target'])
+            ctl = ['ctl:ruleRemoveTargetById=%d;%s' % (first, target) for first, _ in item['ids']]
+        else:
+            ctl = ['ctl:ruleRemoveById=%s' % (str(first) if first == last else '%d-%d' % (first, last))
+                   for first, last in item['ids']]
+        out.append({'uuid': item['uuid'], 'rule': EXCLUSION_BASE + index, 'rx': common.server_name_rx(item['names']),
+                    'path': item['path'], 'ctl': ','.join(ctl)})
     return out
 
 
@@ -273,6 +301,11 @@ def plan(root, conf, entries, listen_found=None, run=subprocess.run):
         usable = usable[:SITES_MAX]
     if not usable:
         raise Refused('nosite', skipped=skipped)
+    excluded, ex_skipped = common.check_exclusions(usable, common.exclusions(root))
+    if len(excluded) > EXCLUSIONS_MAX:
+        ex_skipped.extend({'uuid': e['uuid'], 'description': e['description'], 'names': e['names'], 'reason': 'many'}
+                          for e in excluded[EXCLUSIONS_MAX:])
+        excluded = excluded[:EXCLUSIONS_MAX]
     tls_front = any(s['tls'] for s in usable)
     tls_back = any(s['parsed']['tls'] for s in usable)
     redirect = tls_front and bool(conf['http_port'])
@@ -286,7 +319,8 @@ def plan(root, conf, entries, listen_found=None, run=subprocess.run):
         ([(conf['https_port'], 'https')] if tls_front else [])
     where = listen_found if listen_found is not None else addresses(conf, run)
     return {'modules': found, 'mpm': the_mpm, 'usable': usable, 'skipped': skipped, 'crs': crs, 'ports': ports,
-            'where': where, 'tls_front': tls_front, 'http_used': http_used}
+            'where': where, 'tls_front': tls_front, 'http_used': http_used, 'exclusions': excluded,
+            'ex_skipped': ex_skipped}
 
 
 def context(facts, sites):
@@ -301,7 +335,8 @@ def context(facts, sites):
         'listen': listen_lines(facts['where'], ports),
         'http_port': next((p for p, proto in ports if proto == 'http'), None),
         'https_port': next((p for p, proto in ports if proto == 'https'), None),
-        'default_cert': default_cert, 'sites': sites, 'crs': crs_folder(), 'etc': common.ETC,
+        'default_cert': default_cert, 'sites': sites, 'exclusions': exclusion_context(facts['exclusions']),
+        'crs': crs_folder(), 'etc': common.ETC,
         'run': common.RUN, 'logs': common.LOGS, 'work': common.WORK, 'pidfile': common.PIDFILE,
         'rotatelogs': common.ROTATELOGS, 'trust': common.TRUST,
     }
@@ -627,7 +662,8 @@ def _apply(config, run, sleep, listen_found):
                 'message': 'the configuration could not be written (%s); Apache was left as it was' % error}
     passed, said = httpd_test(p['conf'], run)
     base = {'sites': len(facts['usable']), 'skipped': facts['skipped'], 'crs': facts['crs'].get('version'),
-            'listen': [x['text'] for x in ctx['listen']]}
+            'listen': [x['text'] for x in ctx['listen']], 'exclusions': len(facts['exclusions']),
+            'ex_skipped': facts['ex_skipped']}
     if not passed:
         put_back(previous)
         return dict(base, status='failed', code='config', detail=said, message='Apache refused the '

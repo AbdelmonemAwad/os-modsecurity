@@ -80,6 +80,10 @@
                     <mode>blocking</mode>
                     <paranoia>2</paranoia>
                     <verify>1</verify>
+                    <methods>GET,HEAD,POST,OPTIONS,PUT,DELETE</methods>
+                    <content_types>Text/Plain,application/json</content_types>
+                    <body_limit>64</body_limit>
+                    <body_nofiles>1024</body_nofiles>
                 </site>
                 <site uuid="0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4e02">
                     <enabled>1</enabled>
@@ -112,6 +116,62 @@
                     <verify>1</verify>
                 </site>
             </sites>
+            <exclusions>
+                <exclusion uuid="0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4e11">
+                    <enabled>1</enabled>
+                    <description>Shop search</description>
+                    <site>0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4e01</site>
+                    <rules>942100,941100-941199</rules>
+                    <path/>
+                    <target_type>args</target_type>
+                    <target/>
+                </exclusion>
+                <exclusion uuid="0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4e12">
+                    <enabled>1</enabled>
+                    <description>Intranet API query</description>
+                    <site>0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4e02</site>
+                    <rules>942100,932100</rules>
+                    <path>/api/</path>
+                    <target_type>args</target_type>
+                    <target>query</target>
+                </exclusion>
+                <exclusion uuid="0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4e13">
+                    <enabled>1</enabled>
+                    <description>Scores</description>
+                    <site>0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4e01</site>
+                    <rules>949110</rules>
+                    <path/>
+                    <target_type>args</target_type>
+                    <target/>
+                </exclusion>
+                <exclusion uuid="0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4e14">
+                    <enabled>1</enabled>
+                    <description>Of a site not published</description>
+                    <site>0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4e03</site>
+                    <rules>942100</rules>
+                    <path/>
+                    <target_type>args</target_type>
+                    <target/>
+                </exclusion>
+                <exclusion uuid="0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4e15">
+                    <enabled>0</enabled>
+                    <description>Off</description>
+                    <site>0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4e01</site>
+                    <rules>920420</rules>
+                    <path/>
+                    <target_type>args</target_type>
+                    <target/>
+                </exclusion>
+                <exclusion uuid="0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4e16">
+                    <enabled>1</enabled>
+                    <description>A range with a name</description>
+                    <site>0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4e01</site>
+                    <rules>942100-942199</rules>
+                    <path/>
+                    <target_type>cookie</target_type>
+                    <target>q</target>
+                </exclusion>
+            </exclusions>
         </ModSecurity>
     </OPNsense>
 </opnsense>

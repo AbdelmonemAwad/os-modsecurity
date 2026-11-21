@@ -12,7 +12,8 @@ itself.
 state: off (not turned on), packages (apache24 or ap24-mod_security missing), norules (no Core Rule
 Set), nosite (on, and no site to publish), failed (the last Apply was refused, and Apache is not
 running), stopped (on, Apache not running), running. With it: the sites by mode, where Apache listens,
-the web GUI's ports where they meet the plugin's (settled point 8a), the Core Rule Set installed, the
+the web GUI's ports where they meet the plugin's (settled point 8a), the exclusions given to Apache and
+those left out, the Core Rule Set installed, the line followed and what its daily check last found, the
 last Apply, and whether this is an XGS appliance (os-xgs-npu installed: the page says where the sites'
 traffic is carried, settled point 9a).
 """
@@ -28,14 +29,16 @@ import setup  # noqa: E402
 
 def counts(conf, entries, root):
     usable, skipped = common.check_sites(conf, entries, root)
+    excluded, ex_skipped = common.check_exclusions(usable, common.exclusions(root))
     return {
+        'exclusions': len(excluded),
         'sites': len(entries),
         'enabled': sum(1 for s in entries if s['enabled']),
         'blocking': sum(1 for s in usable if s['mode'] == 'blocking'),
         'detection': sum(1 for s in usable if s['mode'] == 'detection'),
         'tls': sum(1 for s in usable if s['tls']),
         'usable': len(usable),
-    }, skipped
+    }, skipped, ex_skipped
 
 
 def status(config=None):
@@ -45,9 +48,10 @@ def status(config=None):
         return {'state': 'unreadable', 'error': {'message': 'config.xml could not be read: %s' % error}}
     conf = common.general(root)
     entries = common.sites(root)
-    found, skipped = counts(conf, entries, root)
+    found, skipped, ex_skipped = counts(conf, entries, root)
     last = common.read_json(setup.paths()['apply'])
     crs = setup.crs_installed() or {}
+    auto = common.read_json(common.STATE + '/crs-auto.json')
     pid = setup.running_pid()
     packages = os.path.isfile(common.HTTPD) and setup.security2() is not None
     gui = common.webgui(root)
@@ -73,6 +77,7 @@ def status(config=None):
         'pid': pid,
         'counts': found,
         'skipped': skipped if conf['enabled'] else [],
+        'ex_skipped': ex_skipped if conf['enabled'] else [],
         'ports': {'http': conf['http_port'], 'https': conf['https_port']},
         'interfaces': [{'key': k, 'descr': descr.get(k, {}).get('descr', k.upper())} for k in conf['interfaces']],
         'listen': last.get('listen', []) if pid else [],
@@ -83,6 +88,9 @@ def status(config=None):
                       for c in conflicts] if conf['enabled'] else [],
         'crs': {k: crs.get(k) for k in ('version', 'source', 'tag', 'signed_with', 'installed_at', 'rules', 'line',
                                         'tested')} if crs else None,
+        'crs_follow': {'line': conf['crs_line'], 'auto': conf['crs_auto'],
+                       'last': {k: auto.get(k) for k in ('at', 'line', 'status', 'code', 'detail', 'version', 'message')}
+                       if auto else None},
         'last': {k: last.get(k) for k in ('at', 'status', 'state', 'code', 'detail', 'message', 'sites')} if last else None,
         'xgs': common.xgs(),
     }

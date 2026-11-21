@@ -14,8 +14,12 @@
  * holds common.py to; Settings, while on: a port, not the same one twice, none the web GUI holds where Apache
  * would listen - said with how to move the GUI (settled point 8a) - and a port for each kind of site there
  * is; a site, while enabled: no name another site has or takes with a wildcard, a backend Apache can proxy
- * to, a certificate with its key, the port its kind needs - each said on its field, and only where its part
- * changed; and the model's XML in step with common.py: the defaults, the options, the pattern of
+ * to, a certificate with its key, the port its kind needs, no more further content types than Apache is given,
+ * a body limit without files no larger than the one with them - each said on its field, and only where its
+ * part changed; an exclusion, while enabled: rule ids Apache is given, none of the Core Rule Set's start,
+ * scores or reports or of this plugin's own, and no range with a target; an exclusion's rule ids, a site's
+ * further content types and its body limits read as common.py reads them (cases.json); and the model's XML in
+ * step with common.py: the defaults, the options, the methods, the lines of the Core Rule Set, the pattern of
  * os-xgs-npu's own links.
  *
  *   php tools/test-model.php
@@ -130,8 +134,11 @@ namespace OPNsense\Base {
         public static $givenChanged = [];
         public static $givenSites = [];
         public static $givenSitesChanged = [];
+        public static $givenExclusions = [];
+        public static $givenExclusionsChanged = [];
         public $general;
         public $sites;
+        public $exclusions;
 
         public function __construct()
         {
@@ -141,6 +148,11 @@ namespace OPNsense\Base {
                 $rows->rows[$uuid] = new Node($values, self::$givenSitesChanged[$uuid] ?? []);
             }
             $this->sites = (object)['site' => $rows];
+            $rows = new Rows();
+            foreach (self::$givenExclusions as $uuid => $values) {
+                $rows->rows[$uuid] = new Node($values, self::$givenExclusionsChanged[$uuid] ?? []);
+            }
+            $this->exclusions = (object)['exclusion' => $rows];
         }
 
         public function performValidation($validateFullModel = false)
@@ -259,11 +271,13 @@ namespace {
     $root = dirname(__DIR__);
     require $root . '/src/opnsense/mvc/app/library/OPNsense/ModSecurity/Site.php';
     require $root . '/src/opnsense/mvc/app/library/OPNsense/ModSecurity/WebGui.php';
+    require $root . '/src/opnsense/mvc/app/library/OPNsense/ModSecurity/Exclusion.php';
     require $root . '/src/opnsense/mvc/app/models/OPNsense/ModSecurity/ModSecurity.php';
 
     use OPNsense\Base\BaseModel;
     use OPNsense\Core\Config;
     use OPNsense\Core\Xml;
+    use OPNsense\ModSecurity\Exclusion;
     use OPNsense\ModSecurity\ModSecurity;
     use OPNsense\ModSecurity\Site;
     use OPNsense\ModSecurity\WebGui;
@@ -305,6 +319,21 @@ namespace {
     foreach ($cases['backends']['refused'] as $raw) {
         check(Site::backend($raw) === null, 'a backend refused: ' . json_encode($raw));
     }
+    foreach ($cases['rules']['taken'] as [$raw, $want]) {
+        check(Exclusion::ruleIds($raw) === $want, "rule ids taken: '$raw'");
+    }
+    foreach ($cases['rules']['refused'] as $raw) {
+        check(Exclusion::ruleIds($raw) === null, 'rule ids refused: ' . json_encode(substr($raw, 0, 40)));
+    }
+    foreach ($cases['content_types']['taken'] as [$raw, $want]) {
+        check(Exclusion::contentTypes($raw) === $want, "further content types taken: '$raw'");
+    }
+    foreach ($cases['content_types']['refused'] as $raw) {
+        check(Exclusion::contentTypes($raw) === null, 'a content type refused: ' . json_encode($raw));
+    }
+    foreach ($cases['body'] as [$mib, $kib, $want]) {
+        check(Exclusion::bodyLimits($mib, $kib) === $want, "body limits '$mib' MiB, '$kib' KiB: in bytes");
+    }
     foreach ($cases['webgui'] as $case) {
         $gui = WebGui::listeners($case['webgui']);
         check($gui === $case['listeners'], 'the web GUI listens on ' . json_encode($case['webgui']) . ': ' . json_encode($gui));
@@ -339,13 +368,16 @@ namespace {
         'certificate' => '', 'mode' => 'detection', 'paranoia' => '1', 'verify' => '0'];
 
     /* [[field, message]] of a Save; general: Settings' fields, changed: Settings' changed ones; sites: uuid => fields,
-       changedSites: uuid => changed fields; full: the whole model checked */
-    function saved($general, $changed, $sites = [], $changedSites = [], $full = false)
+       changedSites: uuid => changed fields; full: the whole model checked; exclusions and their changed fields
+       likewise */
+    function saved($general, $changed, $sites = [], $changedSites = [], $full = false, $exclusions = [], $changedExclusions = [])
     {
         BaseModel::$givenGeneral = $general;
         BaseModel::$givenChanged = $changed;
         BaseModel::$givenSites = $sites;
         BaseModel::$givenSitesChanged = $changedSites;
+        BaseModel::$givenExclusions = $exclusions;
+        BaseModel::$givenExclusionsChanged = $changedExclusions;
         $out = [];
         foreach ((new ModSecurity())->performValidation($full) as $message) {
             $out[] = [$message->getField(), $message->getMessage()];
@@ -441,6 +473,43 @@ namespace {
     check(saved(array_merge($on, ['http_port' => '']), [], ['s2' => array_merge($intranet, ['enabled' => '0'])],
                 ['s2' => ['enabled']]) === [], 'a disabled site: not checked');
 
+    $types = ['s2' => array_merge($intranet, ['content_types' => implode(',', array_map(function ($i) {
+        return "application/x-$i";
+    }, range(1, 33)))])];
+    check(saved($on, [], $types, ['s2' => ['content_types']]) === [[$at . 'content_types', 'A site has 32 further content types at most.']],
+          'more than 32 further content types: refused');
+    check(saved($on, [], ['s2' => array_merge($intranet, ['content_types' => 'application/json,text/plain'])],
+                ['s2' => ['content_types']]) === [], 'a further content type and one of the Core Rule Set\'s own: saved');
+    $body = ['s2' => array_merge($intranet, ['body_limit' => '1', 'body_nofiles' => '2048'])];
+    check(saved($on, [], $body, ['s2' => ['body_nofiles']]) === [[$at . 'body_nofiles',
+          'The limit without files is larger than the one with files, which every request body is held to: raise that one too.']],
+          'a limit without files above the one with files: refused on it');
+    check(saved($on, [], ['s2' => array_merge($intranet, ['body_limit' => '', 'body_nofiles' => '12800'])], ['s2' => ['body_nofiles']]) === [],
+          'without files 12800 KiB, the 12.5 MiB with files of modsecurity.conf: saved');
+    check(saved($on, [], ['s2' => array_merge($intranet, ['body_limit' => '', 'body_nofiles' => '12801'])], ['s2' => ['body_nofiles']]) !== [],
+          'without files 12801 KiB, above the 12.5 MiB of modsecurity.conf: refused');
+
+    $ex = ['enabled' => '1', 'site' => 's1', 'rules' => '942100,941100-941199', 'path' => '/api/', 'target_type' => 'args',
+        'target' => '', 'description' => ''];
+    $ex_at = 'exclusions.exclusion.e1.';
+    check(saved($on, [], $sites, [], false, ['e1' => $ex], ['e1' => ['rules']]) === [], 'an exclusion of rules and a range: saved');
+    $scores = saved($on, [], $sites, [], false, ['e1' => array_merge($ex, ['rules' => '942100,949110'])], ['e1' => ['rules']]);
+    check(count($scores) === 1 && $scores[0][0] === $ex_at . 'rules' && strpos($scores[0][1], 'taking one of those away would turn Blocking off') !== false,
+          'an exclusion of the Core Rule Set\'s anomaly scores\' evaluation: refused on Rule ids, and why');
+    check(count(saved($on, [], $sites, [], false, ['e1' => array_merge($ex, ['rules' => '18000-18001'])], ['e1' => ['rules']])) === 1,
+          'an exclusion of this plugin\'s own rules: refused');
+    check(saved($on, [], $sites, [], false, ['e1' => array_merge($ex, ['rules' => '949110', 'enabled' => '0'])], ['e1' => ['rules']]) === [],
+          'a disabled exclusion: not checked');
+    check(saved($on, [], $sites, [], false, ['e1' => array_merge($ex, ['rules' => '949110'])], []) === [],
+          'an exclusion not changed: not checked');
+    check(count(saved($on, [], $sites, [], true, ['e1' => array_merge($ex, ['rules' => '949110'])], [])) === 1,
+          'the whole model checked: an exclusion\'s rules too');
+    check(saved($on, [], $sites, [], false, ['e1' => array_merge($ex, ['target' => 'q'])], ['e1' => ['target']]) ===
+          [[$ex_at . 'target', 'A parameter, cookie or header is taken off one rule at a time: give the rule ids without ranges, or no name here.']],
+          'a range of rules with a name: refused on Name');
+    check(saved($on, [], $sites, [], false, ['e1' => array_merge($ex, ['rules' => '942100,932100', 'target' => 'q'])], ['e1' => ['target']]) === [],
+          'single rules with a name: saved');
+
     /* --- the model's XML in step with common.py -------------------------------------------------------- */
 
     /* read as text: not every PHP the checks run on has SimpleXML (os-quota's test reads its model the same way) */
@@ -479,6 +548,41 @@ namespace {
     check((string)ModSecurity::NAMES_MAX === ($most[1] ?? ''), '32 host names at most in both');
     check(element($xml, 'sites/site/hostnames/IpAllowed') === 'N' && element($xml, 'sites/site/hostnames/FqdnWildcardAllowed') === 'Y',
           'host names: no IP address, a wildcard as the first label');
+    preg_match("/^CRS_METHODS = \\(([^)]*)\\)$/m", $common, $crsMethods);
+    check(element($xml, 'sites/site/methods/Default') === str_replace(["'", ' '], '', $crsMethods[1] ?? ''),
+          'a new site\'s methods: the Core Rule Set\'s four in both');
+    preg_match("/^METHODS = \\(([^)]*)\\)$/ms", $common, $allMethods);
+    preg_match_all('#<([A-Z]+)>\\1</\\1>#', element($xml, 'sites/site/methods/OptionValues') ?? '', $offered);
+    check($offered[1] === explode(',', str_replace(["'", ' ', "\n"], '', $allMethods[1] ?? '')), 'the methods offered, the ones common.py takes');
+    preg_match_all('#<line\\d+ value="([0-9.]+)">#', $xml, $lines);
+    check($lines[1] === ['4.25', '4'] && element($xml, 'general/crs_line/Default') === '4.25' &&
+          (bool)preg_match("/^CRS_LINES = \\('4\\.25', '4'\\)$/m", $common) && (bool)preg_match("/^CRS_LINE = '4\\.25'$/m", $common),
+          'the Core Rule Set\'s lines, the 4.25 line by default (settled point 4b), in both');
+    check(element($xml, 'general/crs_auto/Default') === '1', 'the line followed by itself by default');
+    preg_match('/^PROTECTED = (.*)$/m', $common, $protected);
+    check(str_replace(' ', '', str_replace(['(', ')'], ['[', ']'], $protected[1] ?? '')) === str_replace(' ', '', json_encode(Exclusion::PROTECTED)),
+          'the rules never taken away: the same in both');
+    preg_match("/^CRS_CONTENT_TYPES = \\((.*?)\\)$/ms", $common, $crsTypes);
+    check(str_replace(["'", ' ', "\n"], '', $crsTypes[1] ?? '') === implode(',', Exclusion::CRS_CONTENT_TYPES),
+          'the Core Rule Set\'s own content types: the same in both');
+    foreach (['RULES_MAX', 'CONTENT_TYPES_MAX', 'BODY_DEFAULT', 'BODY_NOFILES_DEFAULT'] as $name) {
+        preg_match('/^' . $name . ' = (\\d+)$/m', $common, $value);
+        check((string)constant('OPNsense\\ModSecurity\\Exclusion::' . $name) === ($value[1] ?? ''), "$name the same in both");
+    }
+    check(element($xml, 'sites/site/body_limit/MaximumValue') === '1024' && element($xml, 'sites/site/body_nofiles/MaximumValue') === '1048576' &&
+          (bool)preg_match('/^BODY_MAX_MIB = 1024$/m', $common) && (bool)preg_match('/^BODY_NOFILES_MAX_KIB = 1048576$/m', $common),
+          'the body limits\' bounds: the same in both');
+    foreach ([['exclusions/exclusion/rules/Mask', ['942100', '941100-941199'], ['942100,941100', 'x', '1-2-3']],
+              ['exclusions/exclusion/path/Mask', ['/', '/api/', '/a%20b/c.php'], ['api/', '/a b', '/a"b', '/a?b']],
+              ['exclusions/exclusion/target/Mask', ['q', 'user[name]', 'session_id'], ['a b', 'a,b', 'a;b', '']]] as [$path, $good, $bad]) {
+        $mask = element($xml, $path);
+        foreach ($good as $value) {
+            check((bool)preg_match($mask, $value), "$path takes '$value'");
+        }
+        foreach ($bad as $value) {
+            check(!preg_match($mask, $value), "$path refuses '$value'");
+        }
+    }
     $mask = element($xml, 'sites/site/backend/Mask');
     foreach ($cases['backends']['taken'] as [$raw]) {
         check((bool)preg_match($mask, trim($raw)), "the backend's mask lets the form through what Site takes: '" . trim($raw) . "'");

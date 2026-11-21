@@ -5,7 +5,8 @@
  # Services: Web Application Firewall (XGS: Web Application Firewall when os-xgs-npu is installed) - the
  # sites published through this firewall, each received here, inspected by ModSecurity with the OWASP Core
  # Rule Set and passed to its backend: four cards, a fifth on an XGS appliance, the lines under them, the
- # Sites tab and Settings, with the Core Rule Set's install.
+ # Sites tab, the Exclusions tab - rules taken away for a site - the Incidents tab - what the rules found,
+ # from the audit log - and Settings, with the Core Rule Set's install and the line it follows.
  #}
 
 <style>
@@ -27,7 +28,8 @@
     /* A grid whose columns fill the width shows a one-pixel sideways bar when no vertical one takes the
        difference; wide screens never need to scroll it sideways. */
     @media (min-width: 768px) {
-        #grid-sites .tabulator-tableholder { overflow-x: hidden; }
+        #grid-sites .tabulator-tableholder, #grid-exclusions .tabulator-tableholder,
+        #grid-incidents .tabulator-tableholder { overflow-x: hidden; }
     }
     .ms-lines { padding: 0 0 10px; }
     .ms-lines > div { margin-top: 2px; }
@@ -147,7 +149,28 @@
             'certificate': "{{ lang._('its certificate is not in System: Trust with its private key') }}",
             'nohttps': "{{ lang._('a certificate, and no HTTPS port in Settings') }}",
             'nohttp': "{{ lang._('no certificate, and no HTTP port in Settings') }}",
+            'types': "{{ lang._('a further content type that is none, or too many') }}",
+            'body': "{{ lang._('a request body limit without files above the one with them') }}",
             'many': "{{ lang._('more sites than one Apache is given') }}"
+        };
+
+        /* why an exclusion is not given to Apache: common.check_exclusions' reason */
+        const ex_reasons = {
+            'rules': "{{ lang._('rule ids Apache is not given') }}",
+            'path': "{{ lang._('a path that is not one') }}",
+            'target': "{{ lang._('a name that is not one') }}",
+            'range': "{{ lang._('a range of rules with a name') }}",
+            'many': "{{ lang._('more exclusions than one Apache is given') }}"
+        };
+
+        /* what the daily check of the Core Rule Set's line last found: crs.py auto's status */
+        const followed = {
+            'installed': "{{ lang._('installed the Core Rule Set %s') }}",
+            'current': "{{ lang._('the newest release, %s, is installed') }}",
+            'off': "{{ lang._('nothing checked: the Web Application Firewall is off') }}",
+            'manual': "{{ lang._('nothing checked: the line is not followed by itself') }}",
+            'notinstalled': "{{ lang._('nothing checked: no Core Rule Set is installed yet') }}",
+            'otherline': "{{ lang._('nothing changed: the Core Rule Set installed is of another line - Install takes the line chosen') }}"
         };
 
         function count(n) {
@@ -194,7 +217,7 @@
             if (!data || !data.state || data.state === 'unreadable') {
                 $cards.append(card('bad', 'fa-shield', "{{ lang._('Web Application Firewall') }}",
                     "{{ lang._('Its status could not be read.') }}", data && data.error ? data.error.message : ''));
-                $.each(['#ms-gui', '#ms-skipped', '#ms-error', '#ms-firewall'], function (i, id) {
+                $.each(['#ms-gui', '#ms-skipped', '#ms-ex-skipped', '#ms-error', '#ms-firewall'], function (i, id) {
                     $(id).hide();
                 });
                 crs_line(null);
@@ -254,6 +277,10 @@
                 const name = s.names && s.names.length ? plain(s.names[0]) : plain(s.description || s.uuid);
                 return name + ' (' + plain(reasons[s.reason] || s.reason) + (s.detail ? ': ' + plain(s.detail) : '') + ')';
             }));
+            line('#ms-ex-skipped', "{{ lang._('Exclusions not given to Apache:') }}", $.map(data.ex_skipped || [], function (s) {
+                const name = plain(s.description || '') || (s.names && s.names.length ? plain(s.names[0]) : plain(s.uuid));
+                return name + ' (' + plain(ex_reasons[s.reason] || s.reason) + ')';
+            }));
             const last = data.last;
             if (data.enabled && last && last.status === 'failed' && data.state !== 'failed') {
                 $('#ms-error').text(failure(last) + ' (' + when(last.at) + ')').show();
@@ -263,11 +290,31 @@
             crs_line(data);
         }
 
+        /* the line followed, and what its daily check last found */
+        function follow_line(data) {
+            const follow = data ? data.crs_follow : null;
+            if (!follow) {
+                $('#ms-crs-follow').hide().text('');
+                return;
+            }
+            let text = follow.auto ? plain("{{ lang._('Each day, the newest signed release of the line is installed and applied while the Web Application Firewall is on.') }}") :
+                plain("{{ lang._('The line is not followed by itself: only Install takes a new release.') }}");
+            const last = follow.last;
+            if (last && last.at) {
+                const found = followed[last.status];
+                let said = found !== undefined ? plain(found).replace('%s', plain(last.version || '')) :
+                    crs_failure(last);
+                text += ' ' + plain("{{ lang._('Last checked %s:') }}").replace('%s', when(last.at)) + ' ' + said + '.';
+            }
+            $('#ms-crs-follow').text(text).show();
+        }
+
         /* Settings' Core Rule Set line, and its button: Install, or Install again for a newer release */
         function crs_line(data) {
             const crs = data ? data.crs : null;
+            follow_line(data);
             if (!crs) {
-                $('#ms-crs-line').text(plain("{{ lang._('Not installed. Install takes the newest release of the 4.25 line, as this project republished it signed once its own signature was checked.') }}"));
+                $('#ms-crs-line').text(plain("{{ lang._('Not installed. Install takes the newest release of the line chosen above, as this project republished it signed once its own signature was checked.') }}"));
                 $('#ms-crs-label').text(plain("{{ lang._('Install') }}"));
                 return;
             }
@@ -282,6 +329,7 @@
             ajaxGet('/api/modsecurity/service/status', {}, function (data) {
                 draw(data);
                 $('#grid-sites').bootgrid('reload');
+                $('#grid-exclusions').bootgrid('reload');
             });
         }
 
@@ -299,7 +347,8 @@
             if (data.state === 'nosite') {
                 return [true, plain("{{ lang._('Applied: no site can be published, so Apache is stopped.') }}")];
             }
-            return [true, plain("{{ lang._('Applied. Sites published: %s.') }}").replace('%s', count(data.sites))];
+            return [true, plain("{{ lang._('Applied. Sites published: %s.') }}").replace('%s', count(data.sites)) +
+                (data.exclusions ? ' ' + plain("{{ lang._('Exclusions in force: %s.') }}").replace('%s', count(data.exclusions)) : '')];
         }
 
         function apply($button, $progress, $result, save) {
@@ -318,6 +367,7 @@
                         draw(data.current);
                     }
                     $('#grid-sites').bootgrid('reload');
+                    $('#grid-exclusions').bootgrid('reload');
                 });
             };
             if (save) {
@@ -352,6 +402,98 @@
             }
         });
 
+        /* The Exclusions tab: rules taken away for a site, as OPNsense's own grids are edited. */
+        const kinds = {
+            'args': "{{ lang._('parameter') }}",
+            'cookie': "{{ lang._('cookie') }}",
+            'header': "{{ lang._('request header') }}"
+        };
+        $('#grid-exclusions').UIBootgrid({
+            search: '/api/modsecurity/settings/search_exclusions',
+            get: '/api/modsecurity/settings/get_exclusion/',
+            set: '/api/modsecurity/settings/set_exclusion/',
+            add: '/api/modsecurity/settings/add_exclusion/',
+            del: '/api/modsecurity/settings/del_exclusion/',
+            toggle: '/api/modsecurity/settings/toggle_exclusion/',
+            options: {
+                formatters: {
+                    ltr: function (column, row) {
+                        return row[column.id] ? '<span dir="ltr">' + String(row[column.id]).split(',').join(', ') + '</span>' :
+                            '<span class="text-muted">' + "{{ lang._('every request') }}" + '</span>';
+                    },
+                    target: function (column, row) {
+                        return row.target ? (kinds[row.target_type] || row.target_type) + ' <span dir="ltr">' + row.target + '</span>' :
+                            '<span class="text-muted">' + "{{ lang._('the whole request') }}" + '</span>';
+                    }
+                }
+            }
+        });
+
+        /*
+         * The Incidents tab: what the rules found, newest first, from the audit log - read only. A row's Exclude
+         * makes the narrowest exclusion it can - its site, its rules, its path, and the one parameter, cookie or
+         * header every finding was in - disabled, to be read and turned on in Exclusions.
+         */
+        const actions = {
+            'blocked': ['text-danger', "{{ lang._('blocked') }}"],
+            'detected': ['text-warning', "{{ lang._('detected') }}"],
+            'logged': ['text-muted', "{{ lang._('logged for its status') }}"]
+        };
+        const incident_rows = {};
+        $('#grid-incidents').UIBootgrid({
+            search: '/api/modsecurity/service/search_incidents',
+            options: {
+                selection: false,
+                formatters: {
+                    time: function (column, row) {
+                        return when(row.time);
+                    },
+                    site: function (column, row) {
+                        return row.site_name ? '<span dir="ltr">' + row.site_name + '</span>' :
+                            '<span class="text-muted">' + "{{ lang._('no site') }}" + '</span> <span dir="ltr">' + row.host + '</span>';
+                    },
+                    request: function (column, row) {
+                        return '<span dir="ltr"><code>' + row.method + '</code> ' + row.path + '</span>';
+                    },
+                    action: function (column, row) {
+                        const a = actions[row.action] || ['', row.action];
+                        return '<span class="' + a[0] + '">' + a[1] + '</span>' + (row.score !== null && row.score !== undefined ?
+                            ' <span class="text-muted">' + plain("{{ lang._('score %s') }}").replace('%s', String(row.score)) + '</span>' : '');
+                    },
+                    rules: function (column, row) {
+                        return row.rules ? '<span dir="ltr" title="' + esc(plain(row.messages)).replace(/"/g, '&quot;') + '">' +
+                            row.rules + '</span>' : '-';
+                    },
+                    exclude: function (column, row) {
+                        const key = String(row.id).replace(/[^A-Za-z0-9@_-]/g, '');
+                        incident_rows[key] = row;
+                        return row.site && row.rules ? '<button type="button" class="btn btn-xs btn-default ms-exclude" data-row="' +
+                            key + '" title="' + "{{ lang._('Exclude these rules for this site') }}" +
+                            '"><span class="fa fa-fw fa-filter"></span></button>' : '';
+                    }
+                }
+            }
+        });
+        $('#grid-incidents').on('click', '.ms-exclude', function () {
+            const row = incident_rows[$(this).data('row')];
+            if (!row) {
+                return;
+            }
+            const item = {'enabled': '0', 'site': plain(row.site), 'rules': plain(row.rules).split(', ').join(','),
+                'path': plain(row.exclude_path), 'target_type': plain(row.target_type) || 'args', 'target': plain(row.target),
+                'description': plain("{{ lang._('From an incident of %s') }}").replace('%s', when(row.time))};
+            ajaxCall('/api/modsecurity/settings/add_exclusion', {'exclusion': item}, function (data) {
+                const good = data && data.result === 'saved';
+                $('#ms-incidents-result').attr('class', good ? 'text-muted' : 'text-danger').text(good ?
+                    plain("{{ lang._('An exclusion was added, not enabled yet: read it in Exclusions, enable it, then Apply.') }}") :
+                    plain("{{ lang._('The exclusion could not be added:') }}") + ' ' + plain(JSON.stringify((data && data.validations) || {}))).show();
+                $('#grid-exclusions').bootgrid('reload');
+            });
+        });
+        $('#incidentsRefreshAct').click(function () {
+            $('#grid-incidents').bootgrid('reload');
+        });
+
         $('#refreshAct').click(function () {
             refresh();
         });
@@ -364,6 +506,9 @@
         });
         $('#applySitesAct').click(function () {
             apply($(this), $('#ms-sites-progress'), $('#ms-sites-result'), false);
+        });
+        $('#applyExclusionsAct').click(function () {
+            apply($(this), $('#ms-exclusions-progress'), $('#ms-exclusions-result'), false);
         });
         $('#crsInstallAct').click(function () {
             const $button = $(this).prop('disabled', true);
@@ -408,11 +553,14 @@
     <div id="ms-firewall" style="display: none;">{{ lang._('A site reached from another network needs a rule on that interface passing its port to This Firewall (Firewall: Rules): none is made here.') }}</div>
     <div id="ms-gui" class="text-danger" style="display: none;"></div>
     <div id="ms-skipped" class="text-warning" style="display: none;"></div>
+    <div id="ms-ex-skipped" class="text-warning" style="display: none;"></div>
     <div id="ms-error" class="text-warning" style="display: none;"></div>
 </div>
 
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
     <li class="active"><a data-toggle="tab" href="#sites">{{ lang._('Sites') }}</a></li>
+    <li><a data-toggle="tab" href="#exclusions">{{ lang._('Exclusions') }}</a></li>
+    <li><a data-toggle="tab" href="#incidents">{{ lang._('Incidents') }}</a></li>
     <li><a data-toggle="tab" href="#settings">{{ lang._('Settings') }}</a></li>
 </ul>
 
@@ -451,12 +599,70 @@
             <div id="ms-sites-result" style="display: none; padding-top: 10px;"></div>
         </div>
     </div>
+    <div id="exclusions" class="tab-pane">
+        <table id="grid-exclusions" class="table table-condensed table-hover table-striped" data-editDialog="DialogExclusion">
+            <thead>
+                <tr>
+                    <th data-column-id="uuid" data-type="string" data-identifier="true" data-visible="false">{{ lang._('ID') }}</th>
+                    <th data-column-id="enabled" data-width="6em" data-type="boolean" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
+                    <th data-column-id="site" data-type="string">{{ lang._('Site') }}</th>
+                    <th data-column-id="rules" data-type="string" data-formatter="ltr">{{ lang._('Rule ids') }}</th>
+                    <th data-column-id="path" data-type="string" data-formatter="ltr">{{ lang._('Only under the path') }}</th>
+                    <th data-column-id="target" data-type="string" data-formatter="target">{{ lang._('Only for') }}</th>
+                    <th data-column-id="description" data-type="string">{{ lang._('Description') }}</th>
+                    <th data-column-id="commands" data-width="7em" data-formatter="commands" data-sortable="false">{{ lang._('Commands') }}</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+            <tfoot>
+                <tr>
+                    <td></td>
+                    <td>
+                        <button data-action="add" type="button" class="btn btn-xs btn-primary"><span class="fa fa-plus fa-fw"></span></button>
+                        <button data-action="deleteSelected" type="button" class="btn btn-xs btn-default"><span class="fa fa-trash-o fa-fw"></span></button>
+                    </td>
+                </tr>
+            </tfoot>
+        </table>
+        <div class="text-muted ms-foot">
+            {{ lang._('An exclusion takes rules of the Core Rule Set away from one site\'s requests where they refuse what the site needs: the narrowest is best - under a path, for one parameter. The Incidents tab makes one from what the rules found. Changes here are put into use with Apply.') }}
+        </div>
+        <div class="ms-foot">
+            <button id="applyExclusionsAct" class="btn btn-primary" type="button"><b>{{ lang._('Apply') }}</b> <i id="ms-exclusions-progress"></i></button>
+            <div id="ms-exclusions-result" style="display: none; padding-top: 10px;"></div>
+        </div>
+    </div>
+    <div id="incidents" class="tab-pane">
+        <table id="grid-incidents" class="table table-condensed table-hover table-striped">
+            <thead>
+                <tr>
+                    <th data-column-id="id" data-type="string" data-identifier="true" data-visible="false">{{ lang._('ID') }}</th>
+                    <th data-column-id="time" data-width="11em" data-type="string" data-formatter="time">{{ lang._('Time') }}</th>
+                    <th data-column-id="site_name" data-type="string" data-formatter="site">{{ lang._('Site') }}</th>
+                    <th data-column-id="client" data-width="10em" data-type="string">{{ lang._('Client') }}</th>
+                    <th data-column-id="path" data-type="string" data-formatter="request">{{ lang._('Request') }}</th>
+                    <th data-column-id="status" data-width="5em" data-type="string">{{ lang._('Status') }}</th>
+                    <th data-column-id="action" data-width="10em" data-type="string" data-formatter="action">{{ lang._('Action') }}</th>
+                    <th data-column-id="rules" data-type="string" data-formatter="rules">{{ lang._('Rule ids') }}</th>
+                    <th data-column-id="messages" data-type="string" data-visible="false">{{ lang._('Rules') }}</th>
+                    <th data-column-id="exclude" data-width="5em" data-formatter="exclude" data-sortable="false">{{ lang._('Exclude') }}</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+        <div class="text-muted clearfix ms-foot">
+            <button id="incidentsRefreshAct" class="btn btn-default btn-xs pull-right" type="button" title="{{ lang._('Refresh') }}"><i class="fa fa-fw fa-refresh"></i></button>
+            {{ lang._('What the rules found, newest first: the requests ModSecurity refused, those a rule matched and that passed - in Detection only, or below the anomaly score that blocks - and those a site answered with an error. The newest 1,000, from the audit log\'s days. Only the path of a request is shown, never its query, its headers or what a rule matched in it.') }}
+        </div>
+        <div class="ms-foot"><div id="ms-incidents-result" style="display: none;"></div></div>
+    </div>
     <div id="settings" class="tab-pane">
         {{ partial("layout_partials/base_form", ['fields': generalForm, 'id': 'frm_general', 'apply_btn_id': 'applyAct']) }}
         <div style="padding: 0 15px 15px;"><div id="ms-result" style="display: none;"></div></div>
         <div class="ms-crs">
             <div class="xgs-head">{{ lang._('Core Rule Set') }}</div>
             <div id="ms-crs-line" class="text-muted"></div>
+            <div id="ms-crs-follow" class="text-muted" style="display: none;"></div>
             <div>
                 <button id="crsInstallAct" class="btn btn-default" type="button"><b id="ms-crs-label">{{ lang._('Install') }}</b> <i id="ms-crs-progress"></i></button>
             </div>
@@ -466,4 +672,5 @@
 </div>
 
 {{ partial("layout_partials/base_dialog", ['fields': formDialogSite, 'id': 'DialogSite', 'label': lang._('Edit site')]) }}
+{{ partial("layout_partials/base_dialog", ['fields': formDialogExclusion, 'id': 'DialogExclusion', 'label': lang._('Edit exclusion')]) }}
 {{ partial("OPNsense/ModSecurity/credit") }}

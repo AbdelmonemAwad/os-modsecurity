@@ -1,5 +1,5 @@
 {
-    "about": "One table for both readings of a site and of the web GUI: scripts/modsecurity/common.py (tools/test-setup.py) and library OPNsense\\ModSecurity\\Site and WebGui (tools/test-model.php). Every address a documentation one.",
+    "about": "One table for both readings of a site, of an exclusion and of the web GUI: scripts/modsecurity/common.py (tools/test-setup.py) and library OPNsense\\ModSecurity\\Site, Exclusion and WebGui (tools/test-model.php). Every address a documentation one.",
     "names": {
         "taken": ["www.example.com", "example.com", "*.example.com", "*.shop.example.org", "intranet", "a-b.example.com",
                   "x1.example.com", "xn--bcher-kva.example", "0a.example.com"],
@@ -39,6 +39,35 @@
                     "http://-bad.example.com/", "http://192.0.2.10//x", "http://192.0.2.10/a/../b",
                     "http://192.0.2.10/\"x", "http://192.0.2.10/x\ny", "http://192.0.2.10:80a"]
     },
+    "rules": {
+        "taken": [
+            ["942100", [[942100, 942100]]],
+            [" 942100 , 941100-941199,942100", [[942100, 942100], [941100, 941199]]],
+            ["1", [[1, 1]]],
+            ["9999999", [[9999999, 9999999]]],
+            ["900999,902000", [[900999, 900999], [902000, 902000]]],
+            ["17999,20000-20010", [[17999, 17999], [20000, 20010]]]
+        ],
+        "refused": ["", ",", "0", "x", "942100-", "-942100", "942199-942100", "12345678", "942100;941100",
+                    "949110", "959100", "980170", "901001", "948000-949000", "18001", "19000", "17000-18000",
+                    "942100 941100", "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51"]
+    },
+    "content_types": {
+        "taken": [
+            ["", []],
+            ["text/plain", ["text/plain"]],
+            ["Text/Plain, application/json,text/plain", ["text/plain"]],
+            ["application/vnd.api+json,application/x-ndjson", ["application/vnd.api+json", "application/x-ndjson"]]
+        ],
+        "refused": ["text", "text/", "/plain", "text/plain; charset=utf-8", "text/pl ain", "text/plain|x", "te\"xt/plain",
+                    "text/plain'"]
+    },
+    "body": [
+        ["", "", [13107200, 131072]],
+        ["64", "1024", [67108864, 1048576]],
+        ["1", "", [1048576, 131072]],
+        ["", "20000", [13107200, 20480000]]
+    ],
     "webgui": [
         {"webgui": {"protocol": "https"}, "listeners": {"ports": [80, 443], "interfaces": []},
          "ports": [80, 443], "interfaces": [], "conflicts": [80, 443]},

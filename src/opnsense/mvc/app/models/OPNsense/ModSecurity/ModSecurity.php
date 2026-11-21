@@ -27,7 +27,14 @@ class ModSecurity extends BaseModel
      * A site, while enabled: no host name another enabled site has, nor one another site's wildcard takes
      * or whose name its own wildcard takes (Apache would give such a request to one of them by the order of
      * its configuration, which the page does not show); a backend Apache can proxy to (library Site); a
-     * certificate with its private key; and the port its kind needs in Settings.
+     * certificate with its private key; the port its kind needs in Settings; no more further content types
+     * than Apache is given, and a body limit without files no larger than the one with them (library
+     * Exclusion).
+     *
+     * An exclusion, while enabled: rule ids and ranges Apache is given - never one of the Core Rule Set's start,
+     * its anomaly scores' evaluation, its reports, or this plugin's own, any of which would turn a site's
+     * Blocking off whatever its findings - and with a parameter, cookie or header, single ids only:
+     * ModSecurity takes a target off one rule at a time.
      */
     public function performValidation($validateFullModel = false)
     {
@@ -157,6 +164,48 @@ class ModSecurity extends BaseModel
                     gettext('Settings has no HTTP port: give one there, or a certificate here.'),
                     $at . 'certificate'
                 ));
+            }
+            $types = Exclusion::contentTypes((string)$site->content_types);
+            if ($types !== null && count($types) > Exclusion::CONTENT_TYPES_MAX) {
+                $messages->appendMessage(new Message(
+                    sprintf(gettext('A site has %d further content types at most.'), Exclusion::CONTENT_TYPES_MAX),
+                    $at . 'content_types'
+                ));
+            }
+            [$files, $nofiles] = Exclusion::bodyLimits((string)$site->body_limit, (string)$site->body_nofiles);
+            if ($nofiles > $files) {
+                $messages->appendMessage(new Message(
+                    gettext('The limit without files is larger than the one with files, which every request body is held to: raise that one too.'),
+                    $at . 'body_nofiles'
+                ));
+            }
+        }
+
+        foreach ($this->exclusions->exclusion->iterateItems() as $uuid => $item) {
+            if ((string)$item->enabled !== '1' || (!$validateFullModel && !$item->isFieldChanged())) {
+                continue;
+            }
+            $at = 'exclusions.exclusion.' . $uuid . '.';
+            $ids = Exclusion::ruleIds((string)$item->rules);
+            if (trim((string)$item->rules) !== '' && $ids === null) {
+                $messages->appendMessage(new Message(
+                    sprintf(
+                        gettext('Rule ids from 1, a range from its lower id, %d at most - and none of the Core Rule Set\'s start (901000-901999), its anomaly scores\' evaluation (949000-949999, 959000-959999), its reports (980000-980999) or this plugin\'s own (18000-19999): taking one of those away would turn Blocking off.'),
+                        Exclusion::RULES_MAX
+                    ),
+                    $at . 'rules'
+                ));
+            }
+            if ($ids !== null && trim((string)$item->target) !== '') {
+                foreach ($ids as [$first, $last]) {
+                    if ($first !== $last) {
+                        $messages->appendMessage(new Message(
+                            gettext('A parameter, cookie or header is taken off one rule at a time: give the rule ids without ranges, or no name here.'),
+                            $at . 'target'
+                        ));
+                        break;
+                    }
+                }
             }
         }
         return $messages;

@@ -13,6 +13,7 @@ class IndexController extends \OPNsense\Base\IndexController
     {
         $this->view->generalForm = $this->getForm('general');
         $this->view->formDialogSite = $this->getForm('dialogSite');
+        $this->view->formDialogExclusion = $this->getForm('dialogExclusion');
         $this->view->pick('OPNsense/ModSecurity/index');
     }
 }

@@ -27,6 +27,10 @@ and passed to the site's backend.
 > paranoia level, its certificate, and the Core Rule Set's install. Off by default. ~~It has not run on an
 > appliance yet.~~ It ran on the second XGS 3300, the XGS 136 and a plain OPNsense on 2026-11-20, in plain
 > HTTP: what was run is under [What is tested](#what-is-tested).
+>
+> **The second part, written (2026-11-22), not yet run on an appliance:** the Incidents tab - what the rules
+> found, from the audit log, each finding with its rule id - the Exclusions tab, each site's methods, content
+> types and request body limits, and the Core Rule Set's line chosen and followed each day.
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#engine-and-why-it-is-not-the-plans">Engine, and why it is not the plan's</a> &middot; <a href="#where-the-rules-come-from">Where the rules come from</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -46,12 +50,45 @@ installed), one page, off by default:
 - **modes** - *Detection only*, every new site's first mode: each request is inspected and what the rules
   find is written to the audit log, and the request passes. *Blocking*: a request the Core Rule Set judges
   an attack, by its anomaly score, is refused with 403. ModSecurity's own `SecRuleEngine`, set in each
-  site's virtual hosts. In Blocking two more things are refused: a request body larger than 12.5 MiB with
-  files, or 128 KiB without - a photo or file upload, a large JSON or form - with 413, before the Core Rule
-  Set reads it (ModSecurity's recommended limits; what Detection only does with such a body is not measured
-  yet); and, at every paranoia level, a method other than GET, HEAD, POST and OPTIONS (rule 911100) or a
-  request content type the Core Rule Set does not list (920420), so a WebDAV or REST backend - PUT, DELETE,
-  PROPFIND - stays in Detection only until a site can have exclusions. The site dialog says both.
+  site's virtual hosts. In Blocking two more things are refused: a request body larger than the site's
+  limits - 12.5 MiB with files and 128 KiB without unless the site has its own - with 413, before the Core
+  Rule Set reads it (ModSecurity's recommended limits; what Detection only does with such a body is not
+  measured yet); and, at every paranoia level, a method the site does not allow (rule 911100) or a request
+  content type neither the Core Rule Set nor the site lists (920420). The site dialog says both.
+- **what a site takes** - its **methods**, GET, HEAD, POST and OPTIONS by default, the Core Rule Set's own,
+  and PUT, PATCH, DELETE and WebDAV's (PROPFIND, PROPPATCH, MKCOL, COPY, MOVE, LOCK, UNLOCK, REPORT) where its
+  backend needs them; its **further content types**, added to the Core Rule Set's list (forms, multipart, XML,
+  SOAP and JSON among them), never put in its place; and its own **request body limits**, with files in MiB
+  (up to 1024) and without in KiB, the second no larger than the first. The methods and content types are set
+  for the site's requests by its paranoia rule, before the Core Rule Set sets its own where none is (its rules
+  901160 and 901162: `tx.allowed_methods`, `tx.allowed_request_content_type`), and only where they are not the
+  Core Rule Set's own - a site that has none of its own is written as the first part wrote it; the limits in
+  its virtual hosts (`SecRequestBodyLimit`, `SecRequestBodyNoFilesLimit`).
+- **exclusions** - the Exclusions tab: rules of the Core Rule Set taken away from one site's requests where
+  they refuse what the site needs, the Core Rule Set's own way of handling a false positive at run time (its
+  documentation's rule exclusions): by rule ids or ranges of them, 50 at most; for every request of the site,
+  or only those whose path starts with one given; and either whole, or only for one parameter, cookie or
+  header, which the rules then leave alone while they inspect the rest (`ctl:ruleRemoveById`,
+  `ctl:ruleRemoveTargetById`; with a target, single ids, as ModSecurity takes a target off one rule at a time).
+  Each is a rule of this plugin (ids 18001 to 18999) before the Core Rule Set's rules, matched by the site's
+  host names as its paranoia rule is. Never taken away, refused at the save and at the grid's switch: the Core
+  Rule Set's start (901xxx), its anomaly scores' evaluation (949xxx, 959xxx) and its reports (980xxx), any of
+  which would turn a site's Blocking off whatever its findings, and this plugin's own rules (18000 to 19999). An
+  exclusion of a site not published, or one Apply cannot give Apache (a config.xml no Save checked), is left
+  out and named under the cards. A site an exclusion names cannot be deleted until the exclusion is (OPNsense's
+  own check of an item in use).
+- **the Incidents tab** - what the rules found, newest first, read from the audit log through configd (it is
+  root's): each request ModSecurity refused (*blocked*), each one a rule matched that passed - in Detection
+  only, or below the anomaly score that blocks (*detected*) - and each one a site answered with an error
+  (*logged for its status*); its time, its site by the host name it asked for (among the sites Apache is
+  given, as Apache chose its virtual host), the client's address, the method and the path, the status, the
+  anomaly score, and each rule that matched by its id - its message and severity beside it - the Core Rule
+  Set's evaluation and reports left out, as they are no finding of their own. The newest 1,000, of at most
+  64 MiB read back from the newest day; searched and paged as OPNsense's own grids are. Only a request's path
+  is shown - never its query, its headers or the text a rule matched in it, which can hold a password. A row's
+  **Exclude** adds the narrowest exclusion it can - its site, its rules, its path, and the one parameter,
+  cookie or header every finding was in where the rules said one - not enabled, to be read and turned on in
+  Exclusions, then applied.
 - **paranoia levels** - 1 to 4, the Core Rule Set's own: level 1 for a new site, the fewest false
   positives; each level up runs more rules. Set for each site by a rule before the Core Rule Set's start
   (ids 19001 and on), by the host name its request names, which Apache chose the site by.
@@ -83,7 +120,7 @@ installed), one page, off by default:
   own messages beside it (`error_YYYYMMDD.log`). Both kept as long as OPNsense keeps its own logs (System:
   Settings: Logging, 31 days by default), and under a total size - the smaller of 512 MiB and a quarter of
   the file system they are on, the oldest days going first, never today's: a day's own growth is not
-  bounded. The page's table of what the rules found is the plan's next part.
+  bounded. The Incidents tab reads it.
 - **Apply** - writes Apache's configuration from the page's settings with the plugin's templates
   (`templates/OPNsense/ModSecurity`), has Apache test it (`httpd -t`), and only then starts or reloads Apache
   with it: a configuration Apache refuses is put back as it was, and Apache goes on with what it had.
@@ -135,10 +172,21 @@ none), so the signature is checked before a release reaches one: the owner's sig
 the release, checks it with gpg against that fingerprint, and republishes its minimal archive as a release
 of this repository, `crs-<version>`, with `crs.json` (the archive's SHA-256 and size, the fingerprint it was
 checked against) signed with the project's release key - the one chain of trust every plugin of the project
-is installed by. **Install**, in Settings, takes the newest such release of the **4.25 line**, which receives
-the Core Rule Set's security fixes as backports with fewer changes to its rules than the newest line, so
-fewer new false positives: only when `crs.json`'s Ed25519 signature verifies with a key in `release-keys/`
-and the archive is the one signed. The archive is unpacked into `/usr/local/etc/os-modsecurity/crs/<version>`
+is installed by. **Install**, in Settings, takes the newest such release of the line Settings follows - the
+**4.25 line** by default, which receives the Core Rule Set's security fixes as backports with fewer changes
+to its rules than the newest line, so fewer new false positives, or **the newest release of 4** - only when
+`crs.json`'s Ed25519 signature verifies with a key in `release-keys/` and the archive is the one signed. It
+never takes a release older than the one installed of the same line; choosing the 4.25 line again after the
+newest one is the way back, and Install takes it then.
+
+**Each day** (`cron.d`, 04:47), while the plugin is on, a Core Rule Set is installed and Settings' *Follow the
+line by itself* is on - its default, the plan's periodic download - the newest signed release of the line is
+installed as Install installs it and applied; where Apache refuses the whole configuration with it, the version
+before is made current again. A release not signed, or a list that cannot be read, changes nothing, and is
+tried again the next day; a Core Rule Set of another line than the one followed is never changed by itself.
+What the check last found is said in Settings, under the Core Rule Set. It asks GitHub for this repository's
+list of releases once; the configd action "Update the OWASP Core Rule Set of the Web Application Firewall to
+the newest signed release of its line" runs the same from System: Settings: Cron. The archive is unpacked into `/usr/local/etc/os-modsecurity/crs/<version>`
 (its one top directory, files and directories only), its `crs-setup.conf.example` copied to `crs-setup.conf`
 as the Core Rule Set's install says, tested by Apache, and only then used; the version before is kept until
 the next install, and is made current again where Apply then finds Apache refusing the whole configuration
@@ -147,8 +195,8 @@ keeps the rules it ran with. A list of releases that cannot be read - a proxy's 
 is said as such, never as a line with no release.
 
 By hand, an archive of the 4.25 line checked elsewhere with the Core Rule Set's own `gpg --verify` is taken
-with the SHA-256 given, from a shell only - another line is refused, since Install would take the 4.25 line
-back: `/usr/local/opnsense/scripts/modsecurity/crs.py install-archive <archive> <sha256>`.
+with the SHA-256 given, from a shell only - one of another line than Settings follows is refused, since
+Install would take that line back: `/usr/local/opnsense/scripts/modsecurity/crs.py install-archive <archive> <sha256>`.
 The page then says it was installed by hand.
 
 ## What it does not do
@@ -165,14 +213,15 @@ The page then says it was installed by hand.
 
 ## Not yet, and why
 
-- **the table of what the rules found, exclusions, the Core Rule Set's updates** - the plan's next part:
-  the incidents read from the JSON audit log with their rule ids (settled point 7a; phase 0 measured
-  ModSecurity 2.9.15 accepting `SecAuditLogFormat JSON` and its records carrying the ids), exclusions for a
-  site - its methods, its content types and a request body limit of its own among them, beside the one
-  limit every site has now - and following the Core Rule Set's releases - the 4.25 line or the newest 4.x -
-  by itself.
+- ~~**the table of what the rules found, exclusions, the Core Rule Set's updates** - the plan's next part.~~
+  Written in the second part, above; not yet run on an appliance.
 - **the Core Rule Set's releases** - none is published yet: the owner's signing repository has no job for
-  them yet. Until then Install says the line has no release, and the lab installs one by hand.
+  them yet, of the 4.25 line or of the newest of 4. Until then Install says the line has no release, the
+  daily follow finds none, and the lab installs one by hand.
+- **an exclusion by tag, or by a parameter's pattern** - `ctl:ruleRemoveByTag`, `ARGS:/regex/`: the
+  Exclusions tab takes rule ids and names as they are written.
+- **the second part on an appliance** - not run yet: the plan's test below, on the second XGS 3300, the XGS
+  136 and a plain OPNsense.
 - **the lab** - ~~none of this has run on an appliance yet.~~ run on 2026-11-20 on the second XGS 3300, the
   XGS 136 and a plain OPNsense in plain HTTP ([What is tested](#what-is-tested)); TLS - a site's certificate, an
   HTTPS backend's - waits for a test certificate. The plan's test: a site behind the firewall,
@@ -190,7 +239,49 @@ The page then says it was installed by hand.
 
 ## What is tested
 
-On 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
+**The second part** - on 2026-11-22, from this branch, away from an appliance, under Python 3.14, PHP 8.5 and
+node 24: `tools/test-setup.py` 303 checks (the shared table of rule ids, content types and body limits; each
+site's methods, further content types and limits read and refused as the model refuses them; the exclusions
+given to Apache and those left out by their reasons, at most 999; the paranoia rule with a site's methods and
+content types after the Core Rule Set's own, and a site of none of its own as the first part wrote it; the
+exclusion rules after the sites' marker and before the Core Rule Set, chained to a path, a target off each
+rule; the limits in the virtual hosts; the status's exclusions left out and the line followed);
+`tools/test-crs.py` 85 (the newest of 4, the line a version is of, Install of the newest of 4 and back to 4.25,
+never an older release of a line, an archive by hand of the line followed, and the daily follow - off, not by
+itself, of another line, nothing installed, installed and applied, the newest already there, unsigned - each
+kept for the page); `tools/test-incidents.py` 16 (audit logs written as ModSecurity 2.9 writes them in JSON:
+blocked, detected and logged for its status, each rule once with its id, the evaluation and reports left out,
+the score, a site by a name, by a wildcard and none, the one target of every finding, no query, header or
+matched text passed on, newest first across days, the rows and bytes read bounded); `tools/test-model.php` 217
+(an exclusion's ids, a range with a name, the further content types and the body limits refused on their
+fields, only where they changed; the model's methods, lines, rules never taken away and bounds in step with
+common.py; the masks); `tools/test-mvc.php` 53 (the Exclusions grid's API and its switch refused with the
+model's words, the Incidents grid's rows plain values from the incidents script, the configd actions);
+`tools/test-page.js` 68 (the exclusions not given to Apache, the line followed and its last check, the
+Exclusions and Incidents grids, a row's Exclude adding an exclusion not enabled); and every check of the first
+part again, `tools/test-install.py` 49 among them. 237 strings the GUI shows are in `source.json`; 160 have
+their Arabic in opnsense-arabic, the other 77 wait for it there. Thirteen faults planted one at a time - the
+rules never taken away not asked, a query kept in a row's path, the scores' evaluation taken as a finding, a
+site Apache is not given taken for a record, the exclusions after the Core Rule Set, an older release taken in
+a line, the daily follow while off, a range with a name saved, the exclusions' switch unchecked, an exclusion
+from an incident added enabled, the methods written for every site, a limit without files above the one with
+them given, a value of no kind passed to the grid - each was caught.
+
+Not yet run on an appliance - the plan's test for the second part, on the second XGS 3300, the XGS 136 and a
+plain OPNsense, as a user meets it: a site behind the firewall in Detection only, an SQL injection, a script tag
+and a `../` path sent, each shown in the Incidents tab as detected with its rule id (942100, 941100, 930100),
+its site, its path without the query and its score; in Blocking the same refused with 403 and shown as blocked,
+an ordinary request passing and not shown; a row's Exclude adding the exclusion not enabled, enabled and
+applied, and the same request then passing in Blocking while another attack on the same site is still
+refused; an exclusion with a path and one with a parameter taking the rule away only there; a range in
+`ctl:ruleRemoveById` taken by ModSecurity 2.9.15; an exclusion of 949110 refused at the save; PUT and DELETE
+refused in Blocking until the site's methods have them, then passing; `text/plain` refused until it is a
+further content type; a site's own body limits refused above and taken below, in its virtual hosts
+(`SecRequestBodyLimit` in a virtual host's scope); the Incidents tab's time with 1,000 rows and with a large
+day file; and the daily follow by its configd action - with no release published, it says so and changes
+nothing.
+
+**The first part** - on 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
 node 24:
 
 - **the Apply** - `tools/test-setup.py`, 238 checks: host names, wildcards and backends read as the model
@@ -307,7 +398,7 @@ installed, and the plugin.
 
 Not tested: TLS - a site's certificate, an HTTPS backend's checked against its name, a renewed certificate taken
 by the daily check (a test certificate waits); a paranoia level above 1 and its cost; false positives on real
-sites; the page in a browser.
+sites; the page in a browser; the second part on an appliance (above).
 
 ~~Not tested: anything on an appliance (above) - Apache itself has not read this configuration yet.~~
 
@@ -350,7 +441,8 @@ tab, where an os-xgs-npu that lists this plugin is installed, or by running
 `/usr/local/opnsense/scripts/modsecurity/self-update.py` (`check` to ask). A release is installed only as its
 owner signed it (`release.json` and its Ed25519 signature, the public key in `release-keys/`), only forward,
 by the `install/install.sh` it carries. No cron entry runs it. The Core Rule Set's releases, `crs-<version>`,
-are never this repository's latest: the self-update does not see them.
+are never this repository's latest: the self-update does not see them, and the plugin's own daily follow of
+its line takes them ([Where the rules come from](#where-the-rules-come-from)).
 
 ## Where it fits
 

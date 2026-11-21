@@ -17,7 +17,12 @@ was and why said, by a code the page translates; tested by Apache, and put back 
 started or reloaded - a reload waited for until Apache's log says it is done - and, when Apache does not run
 it, the files before put back with the certificates they name: run again after a reload Apache did not
 survive, left stopped after a start that failed; the log files pruned after OPNsense's days;
-listen.php's addresses; and the page's status in each of its states.
+listen.php's addresses; the page's status in each of its states; and the second part: an exclusion's rule
+ids, a site's further content types and body limits read as the model reads them (cases.json), each site's
+methods, content types and limits, the exclusions given to Apache and those left out with their reasons, and
+the configuration with them - the paranoia rule's methods and content types, the exclusion rules between the
+sites' marker and the Core Rule Set, the limits in the virtual hosts - and the line of the Core Rule Set
+followed.
 
     python3 tools/test-setup.py"""
 import base64
@@ -168,6 +173,22 @@ for raw, url, tls in CASES['backends']['taken']:
     check('a backend over HTTPS or not: %r' % raw, (found or {}).get('tls'), tls)
 for raw in CASES['backends']['refused']:
     check('a backend refused: %r' % raw, common.backend(raw), None)
+for raw, want in CASES['rules']['taken']:
+    check('rule ids taken: %r' % raw, common.rule_ids(raw), [tuple(x) for x in want])
+for raw in CASES['rules']['refused']:
+    check('rule ids refused: %r' % raw[:40], common.rule_ids(raw), None)
+for raw, want in CASES['content_types']['taken']:
+    check('further content types taken: %r' % raw, common.content_types(raw), want)
+for raw in CASES['content_types']['refused']:
+    check('a content type refused: %r' % raw, common.content_types(raw), None)
+for mib, kib, want in CASES['body']:
+    node = ET.fromstring('<site><body_limit>%s</body_limit><body_nofiles>%s</body_nofiles></site>' % (mib, kib))
+    check('body limits %r MiB, %r KiB: in bytes' % (mib, kib), list(common.body_limits({
+        'body_limit': common.bounded(node, 'body_limit', common.BODY_MAX_MIB),
+        'body_nofiles': common.bounded(node, 'body_nofiles', common.BODY_NOFILES_MAX_KIB)})), want)
+check('methods as the model keeps them: those it has, in its order; the Core Rule Set\'s four where none is',
+      [common.methods('delete,GET, put'), common.methods(''), common.methods('TRACE,CONNECT')],
+      [['GET', 'PUT', 'DELETE'], ['GET', 'HEAD', 'POST', 'OPTIONS'], ['GET', 'HEAD', 'POST', 'OPTIONS']])
 
 
 def webgui_root(fields):
@@ -193,9 +214,18 @@ check('no web GUI in config.xml: OPNsense\'s default, 443 and 80 everywhere', co
 root = config()
 conf = common.general(root)
 check('the settings as config.xml has them', conf, {'read': True, 'enabled': True, 'interfaces': ['wan'], 'http_port': 80,
-                                                    'https_port': 443})
-check('no settings in config.xml: off, every address, 80 and 443', common.general(ET.fromstring('<opnsense/>')),
-      {'read': True, 'enabled': False, 'interfaces': [], 'http_port': 80, 'https_port': 443})
+                                                    'https_port': 443, 'crs_line': '4.25', 'crs_auto': True})
+check('no settings in config.xml: off, every address, 80 and 443, the 4.25 line followed by itself',
+      common.general(ET.fromstring('<opnsense/>')),
+      {'read': True, 'enabled': False, 'interfaces': [], 'http_port': 80, 'https_port': 443, 'crs_line': '4.25',
+       'crs_auto': True})
+newest_line = config(change=lambda r: [ET.SubElement(r.find('OPNsense/ModSecurity/general'), 'crs_line').__setattr__('text', '4'),
+                                       ET.SubElement(r.find('OPNsense/ModSecurity/general'), 'crs_auto').__setattr__('text', '0')])
+check('the newest release of 4, not by itself: as written', [common.general(newest_line)['crs_line'],
+                                                            common.general(newest_line)['crs_auto']], ['4', False])
+odd_line = config(change=lambda r: ET.SubElement(r.find('OPNsense/ModSecurity/general'), 'crs_line').__setattr__('text', '3.3'))
+check('a line the model does not have: the 4.25 line', common.general(odd_line)['crs_line'], '4.25')
+root = config()
 empty = config(change=lambda r: [setattr(r.find('OPNsense/ModSecurity/general/http_port'), 'text', ''),
                                  setattr(r.find('OPNsense/ModSecurity/general/https_port'), 'text', 'x')])
 check('an empty port is none; one that is no port is none', [common.general(empty)['http_port'],
@@ -207,6 +237,14 @@ check('the sites in their order, each as written', [(s['description'], s['names'
        ('Intranet', ['*.intranet.example.org'], 'detection', 1, False, True),
        ('Under the wildcard', ['a.intranet.example.org'], 'detection', 1, True, True),
        ('Off', ['www.example.com'], 'blocking', 4, True, False)])
+check('the shop\'s methods, its further content type and its body limits; the intranet with none of its own',
+      [(s['methods'], s['content_types'], s['body_limit'], s['body_nofiles']) for s in entries[:2]],
+      [(['GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'DELETE'], ['text/plain'], 64, 1024),
+       (['GET', 'HEAD', 'POST', 'OPTIONS'], [], None, None)])
+check('the exclusions in their order, as written', [(x['description'], x['enabled'], x['site'][-2:], x['rules'], x['path'],
+                                                     x['target_type'], x['target']) for x in common.exclusions(root)][:2],
+      [('Shop search', True, '01', '942100,941100-941199', '', 'args', ''),
+       ('Intranet API query', True, '02', '942100,932100', '/api/', 'args', 'query')])
 odd = config(change=lambda r: [setattr(r.find('OPNsense/ModSecurity/sites/site/mode'), 'text', 'panic'),
                                setattr(r.find('OPNsense/ModSecurity/sites/site/paranoia'), 'text', '9')])
 check('a mode or a level the model does not have: detection only, level 1', [common.sites(odd)[0]['mode'],
@@ -259,10 +297,38 @@ cases = [
     ('a certificate without its key', one(certificate='6a1b2c3d4e5f7'), conf, 'certificate'),
     ('a certificate and no HTTPS port', one(), dict(conf, https_port=None), 'nohttps'),
     ('no certificate and no HTTP port', one(certificate=''), dict(conf, http_port=None), 'nohttp'),
+    ('a further content type that is none', one(content_types=None), conf, 'types'),
+    ('more further content types than Apache is given', one(content_types=['a/x%d' % i for i in range(33)]), conf, 'types'),
+    ('a limit without files above the one with them', one(body_limit=1, body_nofiles=2048), conf, 'body'),
 ]
 for name, site, c, reason in cases:
     got = common.check_sites(c, [site], root)
     check('left out, %s: %s' % (name, reason), [got[0], [s['reason'] for s in got[1]]], [[], [reason]])
+check('a limit without files the size of the one with them: given', len(common.check_sites(
+    conf, [one(body_limit=1, body_nofiles=1024)], root)[0]), 1)
+
+
+def exclusion(**changes):
+    item = {'uuid': 'e1', 'enabled': True, 'description': 'Test', 'site': usable[0]['uuid'], 'rules': '942100',
+            'path': '', 'target_type': 'args', 'target': ''}
+    item.update(changes)
+    return item
+
+
+for name, item, reason in (('no rule id', exclusion(rules=''), 'rules'),
+                           ('a rule of the Core Rule Set\'s scores', exclusion(rules='942100,949110'), 'rules'),
+                           ('a range over this plugin\'s own', exclusion(rules='17000-18500'), 'rules'),
+                           ('a path not from /', exclusion(path='api/'), 'path'),
+                           ('a path with a quote', exclusion(path='/a"b'), 'path'),
+                           ('a name with a space', exclusion(target='a b'), 'target'),
+                           ('a name with a comma, which would end ModSecurity\'s action', exclusion(target='a,b'), 'target'),
+                           ('a range with a name', exclusion(rules='942100-942110', target='q'), 'range')):
+    got = common.check_exclusions(usable, [item])
+    check('an exclusion left out, %s: %s' % (name, reason), [got[0], [x['reason'] for x in got[1]]], [[], [reason]])
+got = common.check_exclusions(usable, [exclusion(), exclusion(uuid='e2', enabled=False), exclusion(uuid='e3', site='nosuch')])
+check('an exclusion of a site published given with its site\'s names; a disabled one and one of no site in neither',
+      [[(x['uuid'], x['ids'], x['names']) for x in got[0]], got[1]],
+      [[('e1', [(942100, 942100)], ['www.example.com', 'example.com'])], []])
 twice = common.check_sites(conf, [one(), one(uuid='0d0c3b6e-1a2b-4c3d-8e4f-0a1b2c3d4efe', names=['example.com'])], root)
 check('a name another site has: the later one left out, the name said', [[s['description'] for s in twice[0]],
                                                                           [(s['reason'], s['detail']) for s in twice[1]]],
@@ -345,14 +411,38 @@ check('the Core Rule Set after ModSecurity\'s settings, and each site\'s paranoi
       [line.split()[0] + ' ' + line.split()[1].rsplit('/', 2)[-1] for line in lines
        if line.startswith(('Include ', 'SecRule SERVER_NAME', 'IncludeOptional'))],
       ['Include modsecurity.conf"', 'Include crs-setup.conf"', 'SecRule SERVER_NAME', 'SecRule SERVER_NAME',
-       'IncludeOptional *-config.conf"', 'IncludeOptional *-before.conf"', 'Include *.conf"', 'IncludeOptional *-after.conf"'])
-rules = [line for line in lines if line.startswith('SecRule SERVER_NAME')]
-check('the paranoia rules: one a site, its level, ids from 19001, the first that matches the last that runs', rules, [
+       'SecRule SERVER_NAME', 'SecRule SERVER_NAME', 'IncludeOptional *-config.conf"', 'IncludeOptional *-before.conf"',
+       'Include *.conf"', 'IncludeOptional *-after.conf"'])
+rules = [line for line in lines if line.startswith('SecRule SERVER_NAME') and '"id:19' in line]
+check('the paranoia rules: one a site, its level, ids from 19001, the first that matches the last that runs; the shop\'s '
+      'methods and its further content type after the Core Rule Set\'s own, the intranet as phase 1 wrote it', rules, [
     'SecRule SERVER_NAME "@rx ^(?:www\\.example\\.com|example\\.com)$" "id:19001,phase:1,pass,nolog,t:none,t:lowercase,'
-    'setvar:tx.blocking_paranoia_level=2,skipAfter:OS_MODSECURITY_SITES"',
+    'setvar:tx.blocking_paranoia_level=2,setvar:\'tx.allowed_methods=GET HEAD POST OPTIONS PUT DELETE\','
+    'setvar:\'tx.allowed_request_content_type=|application/x-www-form-urlencoded| |multipart/form-data| '
+    '|multipart/related| |text/xml| |application/xml| |application/soap+xml| |application/json| '
+    '|application/cloudevents+json| |application/cloudevents-batch+json| |text/plain|\',skipAfter:OS_MODSECURITY_SITES"',
     'SecRule SERVER_NAME "@rx ^(?:.+\\.intranet\\.example\\.org)$" "id:19002,phase:1,pass,nolog,t:none,t:lowercase,'
     'setvar:tx.blocking_paranoia_level=1,skipAfter:OS_MODSECURITY_SITES"'])
 check('the marker the rules skip to, after them', lines.index('SecMarker OS_MODSECURITY_SITES') > lines.index(rules[-1]), True)
+excluding = [line for line in lines if '"id:18' in line or line.startswith('SecRule REQUEST_FILENAME')]
+check('the exclusions: after the marker and before the Core Rule Set, ids from 18001, each for its site\'s names - the '
+      'shop\'s rules and range taken away whole, the intranet\'s two rules off its parameter query under /api/ alone; '
+      'one of the scores\', one of a site not published, a disabled one and a range with a name nowhere', excluding, [
+    'SecRule SERVER_NAME "@rx ^(?:www\\.example\\.com|example\\.com)$" "id:18001,phase:1,pass,nolog,t:none,t:lowercase,'
+    'ctl:ruleRemoveById=942100,ctl:ruleRemoveById=941100-941199"',
+    'SecRule SERVER_NAME "@rx ^(?:.+\\.intranet\\.example\\.org)$" "id:18002,phase:1,pass,nolog,t:none,t:lowercase,chain"',
+    'SecRule REQUEST_FILENAME "@beginsWith /api/" "t:none,ctl:ruleRemoveTargetById=942100;ARGS:query,'
+    'ctl:ruleRemoveTargetById=932100;ARGS:query"'])
+check('the exclusions between the marker and the Core Rule Set\'s rules', [
+    lines.index('SecMarker OS_MODSECURITY_SITES') < lines.index(excluding[0]),
+    lines.index(excluding[-1]) < next(i for i, x in enumerate(lines) if x.startswith('IncludeOptional'))], [True, True])
+check('the exclusions left out, by their reasons', [(x['description'], x['reason']) for x in facts['ex_skipped']],
+      [('Scores', 'rules'), ('A range with a name', 'range')])
+saved_max = setup.EXCLUSIONS_MAX
+setup.EXCLUSIONS_MAX = 1
+check('more exclusions than one Apache is given: the later ones left out, said', [x['reason'] for x in setup.plan(
+    root, conf, entries, WHERE)['ex_skipped']], ['rules', 'range', 'many'])
+setup.EXCLUSIONS_MAX = saved_max
 http_hosts = block(httpd, '<VirtualHost *:80>')
 https_hosts = block(httpd, '<VirtualHost *:443>')
 check('the catch-all first on each port: not inspected, refused', [http_hosts[0], https_hosts[0][:1] + https_hosts[0][-4:]], [
@@ -367,7 +457,8 @@ check('the shop over HTTPS: its certificate, Blocking, its backend, the Host pas
       https_hosts[1], [
           'ServerName www.example.com', 'ServerAlias example.com', 'SSLEngine on',
           'SSLCertificateFile "%s"' % certs['6a1b2c3d4e5f6']['crt'], 'SSLCertificateKeyFile "%s"' % certs['6a1b2c3d4e5f6']['key'],
-          'SecRuleEngine On', 'ProxyPreserveHost On', 'RequestHeader set X-Forwarded-Proto "https"',
+          'SecRuleEngine On', 'SecRequestBodyLimit 67108864', 'SecRequestBodyNoFilesLimit 1048576',
+          'ProxyPreserveHost On', 'RequestHeader set X-Forwarded-Proto "https"',
           'ProxyPass "/" "http://192.0.2.10:8080/" retry=5', 'ProxyPassReverse "/" "http://192.0.2.10:8080/"'])
 check('the intranet over plain HTTP: a wildcard alias with an .invalid ServerName, Detection only, its HTTPS backend '
       'taken unchecked as asked', http_hosts[2], [
@@ -409,8 +500,9 @@ limits = {line.split()[0]: int(line.split()[1]) for line in msconf.splitlines()
 check('the request body\'s limits, refused in Blocking: what the Mode\'s help says, 12.5 MiB with files and 128 KiB without',
       [limits['SecRequestBodyLimit'] / (1 << 20), limits['SecRequestBodyNoFilesLimit'] / (1 << 10),
        'SecRequestBodyLimitAction Reject' in msconf,
-       'larger than 12.5 MiB with files, or 128 KiB without, is refused with 413' in helps['site.mode'],
-       'GET, HEAD, POST and OPTIONS' in helps['site.mode']], [12.5, 128.0, True, True, True])
+       'Empty: 12.5 MiB. In Blocking, a larger one is refused with 413' in helps['site.body_limit'],
+       'Empty: 128 KiB. In Blocking, a larger one is refused with 413' in helps['site.body_nofiles'],
+       'GET, HEAD, POST and OPTIONS by default' in helps['site.methods']], [12.5, 128.0, True, True, True, True])
 check('nothing reported to ModSecurity\'s makers', 'SecStatusEngine Off' in msconf, True)
 check('ModSecurity\'s work files where Apache\'s children write them', 'SecTmpDir "%s/tmp/"' % common.WORK in msconf, True)
 
@@ -740,8 +832,10 @@ setup.main(['setup.py', 'daily'])
 sys.stdout = real_stdout
 check('setup.py daily, cron.d\'s: the logs pruned, then the certificates', sorted(json.loads(printed.getvalue())),
       ['certificates', 'pruned'])
-check('cron.d runs it each day', open(os.path.join(ROOT, 'src/etc/cron.d/modsecurity')).read().strip().splitlines()[-1],
-      '17 4 * * * root /usr/local/opnsense/scripts/modsecurity/setup.py daily > /dev/null 2>&1')
+check('cron.d runs it each day, and the Core Rule Set\'s line half an hour later',
+      open(os.path.join(ROOT, 'src/etc/cron.d/modsecurity')).read().strip().splitlines()[-2:],
+      ['17 4 * * * root /usr/local/opnsense/scripts/modsecurity/setup.py daily > /dev/null 2>&1',
+       '47 4 * * * root /usr/local/opnsense/scripts/modsecurity/crs.py auto > /dev/null 2>&1'])
 
 # one Apply at a time
 os.makedirs(common.STATE, exist_ok=True)
@@ -846,12 +940,20 @@ alive['pid'] = 4242
 got = status.status(CONFIG)
 check('running: the sites by mode, where Apache listens, the Core Rule Set', [got['state'], got['pid'], got['counts'],
                                                                              got['listen'], got['crs']['version']],
-      ['running', 4242, {'sites': 4, 'enabled': 3, 'blocking': 1, 'detection': 1, 'tls': 1, 'usable': 2},
-       ['203.0.113.1:443'], '4.25.2'])
+      ['running', 4242, {'sites': 4, 'enabled': 3, 'blocking': 1, 'detection': 1, 'tls': 1, 'usable': 2,
+                         'exclusions': 2}, ['203.0.113.1:443'], '4.25.2'])
 check('a site left out, said with its reason; the interfaces by their descriptions', [
     [s['reason'] for s in got['skipped']], got['interfaces'], got['ports']],
     [['covered'], [{'key': 'wan', 'descr': 'WAN'}], {'http': 80, 'https': 443}])
 check('no conflict with the GUI on its LAN; not an XGS appliance', [got['conflicts'], got['xgs']], [[], False])
+check('the exclusions left out, by their reasons; the line followed, by itself, never checked yet', [
+    [(x['description'], x['reason']) for x in got['ex_skipped']], got['crs_follow']],
+    [[('Scores', 'rules'), ('A range with a name', 'range')], {'line': '4.25', 'auto': True, 'last': None}])
+common.write_json(common.STATE + '/crs-auto.json', {'at': 5, 'line': '4.25', 'status': 'current', 'version': '4.25.2',
+                                                    'message': 'x', 'other': 'not passed on'})
+check('what the daily check last found, as it kept it', status.status(CONFIG)['crs_follow']['last'],
+      {'at': 5, 'line': '4.25', 'status': 'current', 'code': None, 'detail': None, 'version': '4.25.2', 'message': 'x'})
+os.unlink(common.STATE + '/crs-auto.json')
 os.makedirs(common.PROJECT)
 check('os-xgs-npu installed: an XGS appliance', status.status(CONFIG)['xgs'], True)
 alive['pid'] = None

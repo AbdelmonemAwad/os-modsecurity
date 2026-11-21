@@ -21,8 +21,10 @@ name: checks
 #
 # And what this plugin adds: Apache's configuration rendered from its templates for a config.xml as
 # OPNsense 26.7 writes it - every address a documentation one, its certificates and keys made at each
-# run - with the Apply's every way through, the status, and listen.php's addresses; the Core Rule Set's
-# releases signed with throwaway keys and taken, refused, unpacked and installed; the model's checks, one
+# run - with the Apply's every way through, the status, and listen.php's addresses, each site's methods,
+# content types and body limits and the exclusions among them; the Core Rule Set's releases signed with
+# throwaway keys and taken, refused, unpacked and installed, of the line followed, by hand and each day; the
+# incidents read from audit logs as ModSecurity writes them; the model's checks, one
 # table with the scripts' own readings, and its XML in step with them; the page's API and the plugin's
 # hook through stand-ins of OPNsense's MVC; the page's script under node; and the install, the removal and
 # the rc script run in a temporary root.
@@ -65,6 +67,12 @@ jobs:
       # installed only once Apache took it.
       - name: The Core Rule Set's releases and its install
         run: python3 tools/test-crs.py
+
+      # The Incidents tab's rows read from audit logs written as ModSecurity 2.9 writes them in JSON: what was
+      # done, each rule with its id, the narrowest exclusion a row offers, and nothing a request carried but
+      # its path.
+      - name: The incidents read from the audit log
+        run: python3 tools/test-incidents.py
 
       # Settings and each site checked as a Save checks them; the model's XML in step with common.py.
       - name: The model's own checks
