@@ -19,6 +19,10 @@ class SettingsController extends ApiMutableModelControllerBase
 {
     protected static $internalModelName = 'modsecurity';
     protected static $internalModelClass = '\OPNsense\ModSecurity\ModSecurity';
+    /* OPNsense's delBase() asks checkAndThrowSafeDelete() only where this is on: a site an exclusion names is then
+       refused, with the exclusion's name, until the exclusion is deleted (2026-11-22, the second XGS 3300: off, a
+       site three exclusions named was deleted, and the exclusions were left naming no site) */
+    protected static $internalModelUseSafeDelete = true;
 
     public function searchSitesAction()
     {
@@ -44,7 +48,8 @@ class SettingsController extends ApiMutableModelControllerBase
         return $this->setBase('site', 'sites.site', $uuid);
     }
 
-    /* delBase() refuses a site an exclusion names (its checkAndThrowSafeDelete()), with the exclusion's name */
+    /* delBase() refuses a site an exclusion names (its checkAndThrowSafeDelete(), $internalModelUseSafeDelete above),
+       with the exclusion's name */
     public function delSiteAction($uuid)
     {
         return $this->delBase('sites.site', $uuid);

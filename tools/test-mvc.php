@@ -253,6 +253,14 @@ namespace OPNsense\Base {
             return [static::$internalModelName, static::$internalModelClass];
         }
 
+        /* OPNsense 26.7's own default: delBase() checks an item in use only where a controller turns this on */
+        protected static $internalModelUseSafeDelete = false;
+
+        public function safeDelete()
+        {
+            return static::$internalModelUseSafeDelete;
+        }
+
         public function searchBase($path, $fields = null, $sort = null)
         {
             return ['search', $path, $fields, $sort];
@@ -501,6 +509,7 @@ namespace {
     check($settings->getSiteAction('u1') === ['get', 'site', 'sites.site', 'u1'] && $settings->addSiteAction() === ['add', 'site', 'sites.site'] &&
           $settings->setSiteAction('u1') === ['set', 'site', 'sites.site', 'u1'] && $settings->delSiteAction('u1') === ['del', 'sites.site', 'u1'],
           'Sites: get, add, set and delete on sites.site');
+    check($settings->safeDelete() === true, 'Sites: a site an exclusion names refused at its delete: the check of an item in use on');
     check($settings->searchExclusionsAction() === ['search', 'exclusions.exclusion', ['enabled', 'description', 'site', 'rules', 'path',
           'target_type', 'target'], 'site'], 'Exclusions: searched by the grid\'s columns, sorted by site');
     check($settings->getExclusionAction('x1') === ['get', 'exclusion', 'exclusions.exclusion', 'x1'] &&

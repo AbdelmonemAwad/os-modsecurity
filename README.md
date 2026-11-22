@@ -259,7 +259,7 @@ the score, a site by a name, by a wildcard and none, the one target of every fin
 matched text passed on, newest first across days, the rows and bytes read bounded); `tools/test-model.php` 217
 (an exclusion's ids, a range with a name, the further content types and the body limits refused on their
 fields, only where they changed; the model's methods, lines, rules never taken away and bounds in step with
-common.py; the masks); `tools/test-mvc.php` 53 (the Exclusions grid's API and its switch refused with the
+common.py; the masks); `tools/test-mvc.php` 54 (a site an exclusion names refused at its delete, the Exclusions grid's API and its switch refused with the
 model's words, the Incidents grid's rows plain values from the incidents script, the configd actions);
 `tools/test-page.js` 68 (the exclusions not given to Apache, the line followed and its last check, the
 Exclusions and Incidents grids, a row's Exclude adding an exclusion not enabled); and every check of the first
