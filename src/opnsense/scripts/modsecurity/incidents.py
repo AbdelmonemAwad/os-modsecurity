@@ -13,10 +13,11 @@ Each record is a transaction ModSecurity kept: one that matched a rule, or was r
 answered with an error (SecAuditLogRelevantStatus). A row of it: when, its site - by the host name it asked
 for, as Apache chose the site's virtual host - the client's address, the method and the path, the status
 answered, what was done (blocked: ModSecurity refused it; detected: a rule matched and it passed, in
-Detection only or below the anomaly threshold; logged: no rule matched, kept for its status), its anomaly
+Detection only or below the anomaly threshold; logged: no rule matched, kept for its error status), its anomaly
 score where the Core Rule Set gave one, and each rule that matched with its id, its message and its
 severity - the Core Rule Set's evaluation and reports (949xxx, 959xxx, 980xxx) left out, as they are no
-finding of their own.
+finding of their own, and so is a rule's execution error (PCRE's match limit reached on a long or binary
+value): written in Apache's own log, a record kept for it alone is no row.
 
 Nothing a request carried is passed on but its path: no query, no header, no body, and none of the text a
 rule matched (a rule's data can quote a password or a session's cookie), only the name of the parameter,
@@ -51,6 +52,10 @@ FOUND_IN = re.compile(r'found within (ARGS|REQUEST_COOKIES|REQUEST_HEADERS):([A-
 SCORE = re.compile(r'(?:Total Score|blocking)[:=] ?\(?([0-9]{1,6})')
 # ModSecurity's own refusal of a request body too large for its limit, with files or without.
 LIMIT = re.compile(r'\ARequest body (?:\(Content-Length\) |no files data length )?is larger than the configured limit')
+# A rule that could not run - PCRE's match limit reached on a long or binary value: ModSecurity 2.9 writes it as
+# a message with the rule's id, no msg and no finding (2026-11-22, the second XGS 3300, a 2 MiB upload: shown as
+# detected by 932250 and 932260).
+ERROR = re.compile(r'\] - Execution error - ')
 KINDS = {'ARGS': 'args', 'REQUEST_COOKIES': 'cookie', 'REQUEST_HEADERS': 'header'}
 # The Core Rule Set's own evaluation and reports: the score's judgement, not a finding.
 EVALUATION = ((949000, 949999), (959000, 959999), (980000, 980999))
@@ -122,7 +127,7 @@ def findings(messages):
     refuse the request still."""
     rules, targets, score, seen, untargeted = [], set(), None, set(), False
     for message in messages:
-        if not isinstance(message, str):
+        if not isinstance(message, str) or ERROR.search(message):
             continue
         parts = {}
         for name, value in PART.findall(message):
@@ -198,6 +203,10 @@ def row(record, entries):
         done = 'logged'
     site = site_of(host, entries)
     status = part['response'].get('status')
+    if done == 'logged' and not (isinstance(status, int) and status >= 400 and status != 404):
+        # kept by the audit log for an engine's error alone - a rule that could not run - with no finding, no
+        # refusal and no error answered: none of the tab's; Apache's own log has the error
+        return None
     target = next(iter(targets)) if len(targets) == 1 else None
     first = re.fullmatch(r'[0-9]{1,3}', str(status if status is not None else ''))
     return {

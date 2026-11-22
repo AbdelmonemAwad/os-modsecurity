@@ -175,6 +175,18 @@ check('a body too large for its limit, refused 413 with no action part as ModSec
           incidents.row(json.loads(record('22/Nov/2026:04:46:16 +0000', 'b4', 'www.example.com', 'POST /b HTTP/1.1', 413,
                                           [], True).replace('"action"', '"unused"')), [])['action']],
       ['blocked', 'blocked', 'logged', 'logged'])
+pcre = ('Rule 20c75650f370 [id "932250"][file "/usr/local/etc/os-modsecurity/crs/4.25.2/rules/REQUEST-932-APPLICATION-'
+        'ATTACK-RCE.conf"][line "525"] - Execution error - PCRE limits exceeded (-47): (null).')
+check('a rule that could not run (the match limit of PCRE) is no finding: a record of it alone with 200 is no row; beside a '
+      'finding, only the finding; with an error answered, logged', [
+          incidents.row(json.loads(record('22/Nov/2026:04:51:34 +0000', 'p1', 'www.example.com', 'POST /b HTTP/1.1', 200,
+                                          [pcre, pcre.replace('932250', '932260')])), []),
+          [r['id'] for r in incidents.row(json.loads(record('22/Nov/2026:04:51:34 +0000', 'p2', 'www.example.com',
+                                                            'POST /b HTTP/1.1', 200, [pcre, message(942100, 'SQLi')])),
+                                          [])['rules']],
+          incidents.row(json.loads(record('22/Nov/2026:04:51:34 +0000', 'p3', 'www.example.com', 'POST /b HTTP/1.1', 502,
+                                          [pcre])), [])['action']],
+      [None, [942100], 'logged'])
 check('a time that is none: none', [incidents.when(''), incidents.when('32/Nov/2026:00:00:00 +0000'),
                                     incidents.when('01/Foo/2026:00:00:00')], [None, None, None])
 shutil.rmtree(common.LOGS)

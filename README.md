@@ -85,7 +85,9 @@ installed), one page, off by default:
   (*logged for its status*); its time, its site by the host name it asked for (among the sites Apache is
   given, as Apache chose its virtual host), the client's address, the method and the path, the status, the
   anomaly score, and each rule that matched by its id - its message and severity beside it - the Core Rule
-  Set's evaluation and reports left out, as they are no finding of their own. The newest 1,000, of at most
+  Set's evaluation and reports left out, as they are no finding of their own, and so is a rule that could not
+  run - PCRE's match limit reached on a long or binary value, as a 2 MiB upload reached it on the second XGS
+  3300 - which Apache's own log says, a record kept for that alone not shown. The newest 1,000, of at most
   64 MiB read back from the newest day; searched and paged as OPNsense's own grids are. Only a request's path
   is shown - never its query, its headers or the text a rule matched in it, which can hold a password. A row's
   **Exclude** adds the narrowest exclusion it can - its site, its rules, its path, and the one parameter,
@@ -251,8 +253,8 @@ rule; the limits in the virtual hosts; the status's exclusions left out and the 
 `tools/test-crs.py` 85 (the newest of 4, the line a version is of, Install of the newest of 4 and back to 4.25,
 never an older release of a line, an archive by hand of the line followed, and the daily follow - off, not by
 itself, of another line, nothing installed, installed and applied, the newest already there, unsigned - each
-kept for the page); `tools/test-incidents.py` 19 (audit logs written as ModSecurity 2.9 writes them in JSON:
-blocked, detected and logged for its status, each rule once with its id, the evaluation and reports left out,
+kept for the page); `tools/test-incidents.py` 20 (audit logs written as ModSecurity 2.9 writes them in JSON:
+blocked, detected and logged for its status, each rule once with its id, the evaluation and reports left out, a rule that could not run no finding,
 the score, a site by a name, by a wildcard and none, the one target of every finding and none where one finding has no target, no query, header or
 matched text passed on, newest first across days, the rows and bytes read bounded); `tools/test-model.php` 217
 (an exclusion's ids, a range with a name, the further content types and the body limits refused on their
