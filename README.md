@@ -321,10 +321,11 @@ node 24:
   the model's words where a Save would refuse it, one turned off always saved - the service while on, the
   start at boot, a new address followed only on a Listen interface chosen, every configd action asked for
   there, Apply and the install described for Cron;
-- **the page's script** - `tools/test-page.js`, 49 checks, under node with a stand-in jQuery: the cards in
+- **the page's script** - `tools/test-page.js`, 83 checks, under node with a stand-in jQuery: the cards in
   each state, the fifth on an XGS appliance, the ports Apache listens on, the lines under them, each refusal
   of Apply and of Install in the page's words, markup or an entity in a value written as text and made
-  plain once, Apply from Settings and from Sites, Install, the grid's columns;
+  plain once, Apply from Settings and from Sites, Install, the grid's columns - about six shown, the rest in
+  the column chooser - the line under each empty grid, and the explanations kept in the full help;
 - **the installation** - `tools/test-install.py`, 41 checks, in a temporary root: nothing copied without
   Apache and ModSecurity or with a syntax error, every file laid down with its mode and taken away, the menu
   at XGS 67 or under Services, the directories and who reads them, the rc script - start, reload as a

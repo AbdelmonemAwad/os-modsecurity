@@ -620,5 +620,53 @@ check('the dialogs and the credit', [volt.indexOf('\'fields\': formDialogSite, \
 check('the tabs: Sites, Exclusions, Incidents and Settings', (volt.match(/data-toggle="tab" href="#(\w+)"/g) || []).map(
     x => x.split('#')[1].slice(0, -1)), ['sites', 'exclusions', 'incidents', 'settings']);
 
+/* the lines under empty grids: from each grid's own loads; Incidents with the status, off first */
+function load(id, request, response) {
+    const g = element(id).grid.options;
+    g.requestHandler(request);
+    g.responseHandler(response);
+}
+const NO_SITE = 'No site yet: add one with the + button, then Apply.';
+load('grid-sites', {current: 1}, {rows: []});
+check('Sites: none - the line says how to add one', shown('ms-sites-empty'), NO_SITE);
+load('grid-sites', {current: 1, searchPhrase: 'shop'}, {rows: []});
+check('Sites: a search that found nothing - no line', shown('ms-sites-empty'), null);
+load('grid-sites', {current: 1}, {rows: [{uuid: 'a'}]});
+check('Sites: a row added - no line', shown('ms-sites-empty'), null);
+load('grid-sites', {current: 1}, {rows: []});
+check('Sites: the last deleted - the line back', shown('ms-sites-empty'), NO_SITE);
+load('grid-sites', {current: 1}, {error: 'x'});
+check('Sites: a failed call - no line', shown('ms-sites-empty'), null);
+load('grid-exclusions', {current: 1}, {rows: []});
+check('Exclusions: none - the line names + and Exclude', shown('ms-exclusions-empty'),
+    'No exclusion yet: add one with the + button, or with Exclude on the Incidents tab, then Apply.');
+load('grid-exclusions', {current: 1}, {rows: [{uuid: 'b'}]});
+check('Exclusions: a row - no line', shown('ms-exclusions-empty'), null);
+const NOTHING = 'Nothing found yet: a request a rule matches or refuses, and one a site answers with an error, shows here.';
+status(base);
+load('grid-incidents', {current: 1}, {rows: []});
+check('Incidents: on, none - nothing found yet', shown('ms-incidents-empty'), NOTHING);
+load('grid-incidents', {current: 1, searchPhrase: '/login'}, {rows: []});
+check('Incidents: a search that found nothing - no line', shown('ms-incidents-empty'), null);
+load('grid-incidents', {current: 1}, {rows: []});
+status(Object.assign({}, base, {enabled: false, state: 'off'}));
+check('Incidents: off first, and where to turn it on', shown('ms-incidents-empty'),
+    'The Web Application Firewall is off: turn it on in Settings.');
+status(undefined);
+check('Incidents: the status unread - no line', shown('ms-incidents-empty'), null);
+status(base);
+load('grid-incidents', {current: 1}, {rows: [{id: 'r1', site: 's', rules: '941100'}]});
+check('Incidents: a row - no line', shown('ms-incidents-empty'), null);
+
+/* the full help and the columns */
+check('Sites, Exclusions and Incidents open with OPNsense\'s full help switch',
+    ['sites', 'exclusions', 'incidents'].map(tab => volt.indexOf('id="show_all_help_' + tab + '"') > 0), [true, true, true]);
+check('the explanations are help blocks the switch shows, the firewall rule\'s one inside the element the state shows',
+    [(volt.match(/class="hidden text-muted ui-note" data-for="help_for_(?:sites|exclusions|incidents)"/g) || []).length,
+        /<div id="ms-firewall" style="display: none;"><div class="hidden/.test(volt)], [5, true]);
+check('about six columns shown, the rest in the column chooser',
+    ['certificate', 'paranoia', 'status'].map(c => new RegExp('data-column-id="' + c + '"[^>]*data-visible="false"').test(volt)),
+    [true, true, true]);
+
 console.log(failed ? failed + ' of ' + checks + ' checks failed' : checks + ' checks passed');
 process.exit(failed ? 1 : 0);

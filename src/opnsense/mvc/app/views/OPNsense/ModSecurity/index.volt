@@ -34,6 +34,9 @@
     .ms-lines { padding: 0 0 10px; }
     .ms-lines > div { margin-top: 2px; }
     .ms-foot { padding: 0 15px 15px; }
+    .ui-note { padding: 0 15px 10px; }
+    .ui-bar { padding: 10px 15px; }
+    .ui-bar .pull-right > * { margin-inline-start: 6px; }
     .ms-crs { padding: 0 15px 15px; }
     .ms-crs > div { margin-bottom: 8px; }
 </style>
@@ -222,6 +225,7 @@
                     $(id).hide();
                 });
                 crs_line(null);
+                incidents_line();
                 return;
             }
             const c = data.counts || {};
@@ -289,6 +293,39 @@
                 $('#ms-error').hide().text('');
             }
             crs_line(data);
+            incidents_line();
+        }
+
+        function empty_line(target, empty, text) {
+            $(target).text(plain(text)).toggle(!!empty);
+        }
+
+        /* The line under an empty grid, from the grid's own loads, so it follows an add and a delete too; not
+           after a search that found nothing, and not where the answer is no list of rows. */
+        function empty_by_grid(target, text) {
+            let phrase = '';
+            return {
+                requestHandler: function (request) {
+                    phrase = request && request.searchPhrase ? String(request.searchPhrase) : '';
+                    return request;
+                },
+                responseHandler: function (response) {
+                    const rows = response && Array.isArray(response.rows) ? response.rows : null;
+                    empty_line(target, !phrase && rows !== null && !rows.length, text);
+                    return response;
+                }
+            };
+        }
+
+        /* The Incidents grid's empty line: the Web Application Firewall off first, then that nothing was found
+           yet. From the grid's own loads and the status, so not while the status is unread. */
+        let incidents_empty = false;
+
+        function incidents_line() {
+            const known = !!(current && current.state && current.state !== 'unreadable');
+            empty_line('#ms-incidents-empty', incidents_empty && known, known && !current.enabled ?
+                "{{ lang._('The Web Application Firewall is off: turn it on in Settings.') }}" :
+                "{{ lang._('Nothing found yet: a request a rule matches or refuses, and one a site answers with an error, shows here.') }}");
         }
 
         /* the line followed, and what its daily check last found */
@@ -387,7 +424,7 @@
             add: '/api/modsecurity/settings/add_site/',
             del: '/api/modsecurity/settings/del_site/',
             toggle: '/api/modsecurity/settings/toggle_site/',
-            options: {
+            options: Object.assign(empty_by_grid('#ms-sites-empty', "{{ lang._('No site yet: add one with the + button, then Apply.') }}"), {
                 formatters: {
                     hostnames: function (column, row) {
                         return '<span dir="ltr">' + String(row.hostnames || '').split(',').join(', ') + '</span>';
@@ -400,7 +437,7 @@
                             '<span class="text-muted">' + "{{ lang._('plain HTTP') }}" + '</span>';
                     }
                 }
-            }
+            })
         });
 
         /* The Exclusions tab: rules taken away for a site, as OPNsense's own grids are edited. */
@@ -416,7 +453,7 @@
             add: '/api/modsecurity/settings/add_exclusion/',
             del: '/api/modsecurity/settings/del_exclusion/',
             toggle: '/api/modsecurity/settings/toggle_exclusion/',
-            options: {
+            options: Object.assign(empty_by_grid('#ms-exclusions-empty', "{{ lang._('No exclusion yet: add one with the + button, or with Exclude on the Incidents tab, then Apply.') }}"), {
                 formatters: {
                     ltr: function (column, row) {
                         return row[column.id] ? '<span dir="ltr">' + String(row[column.id]).split(',').join(', ') + '</span>' :
@@ -427,7 +464,7 @@
                             '<span class="text-muted">' + "{{ lang._('the whole request') }}" + '</span>';
                     }
                 }
-            }
+            })
         });
 
         /*
@@ -441,10 +478,21 @@
             'logged': ['text-muted', "{{ lang._('logged for its status') }}"]
         };
         const incident_rows = {};
+        let incidents_phrase = '';
         $('#grid-incidents').UIBootgrid({
             search: '/api/modsecurity/service/search_incidents',
             options: {
                 selection: false,
+                requestHandler: function (request) {
+                    incidents_phrase = request && request.searchPhrase ? String(request.searchPhrase) : '';
+                    return request;
+                },
+                responseHandler: function (response) {
+                    const rows = response && Array.isArray(response.rows) ? response.rows : null;
+                    incidents_empty = !incidents_phrase && rows !== null && !rows.length;
+                    incidents_line();
+                    return response;
+                },
                 formatters: {
                     time: function (column, row) {
                         return when(row.time);
@@ -550,8 +598,6 @@
 <div class="xgs-cards xgs-top" id="ms-cards"></div>
 <div class="text-muted clearfix ms-lines">
     <button id="refreshAct" class="btn btn-default btn-xs pull-right" type="button" title="{{ lang._('Refresh') }}"><i class="fa fa-fw fa-refresh"></i></button>
-    <div>{{ lang._('Each site is published here: its requests end on this firewall, ModSecurity inspects them with the OWASP Core Rule Set, and Apache passes them on to the site\'s backend. A site reached through a port forward instead never meets these rules.') }}</div>
-    <div id="ms-firewall" style="display: none;">{{ lang._('A site reached from another network needs a rule on that interface passing its port to This Firewall (Firewall: Rules): none is made here.') }}</div>
     <div id="ms-gui" class="text-danger" style="display: none;"></div>
     <div id="ms-skipped" class="text-warning" style="display: none;"></div>
     <div id="ms-ex-skipped" class="text-warning" style="display: none;"></div>
@@ -567,6 +613,14 @@
 
 <div class="tab-content content-box">
     <div id="sites" class="tab-pane active">
+        <div class="ui-bar clearfix">
+            <span class="pull-right">
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_sites"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('The sites published here, each request inspected before it reaches the backend.') }}</span>
+        </div>
+        <div class="hidden text-muted ui-note" data-for="help_for_sites">{{ lang._('Each site is published here: its requests end on this firewall, ModSecurity inspects them with the OWASP Core Rule Set, and Apache passes them on to the site\'s backend. A site reached through a port forward instead never meets these rules.') }}</div>
+        <div id="ms-firewall" style="display: none;"><div class="hidden text-muted ui-note" data-for="help_for_sites">{{ lang._('A site reached from another network needs a rule on that interface passing its port to This Firewall (Firewall: Rules): none is made here.') }}</div></div>
         <table id="grid-sites" class="table table-condensed table-hover table-striped" data-editDialog="DialogSite">
             <thead>
                 <tr>
@@ -574,9 +628,9 @@
                     <th data-column-id="enabled" data-width="6em" data-type="boolean" data-formatter="rowtoggle">{{ lang._('Enabled') }}</th>
                     <th data-column-id="hostnames" data-type="string" data-formatter="hostnames">{{ lang._('Host names') }}</th>
                     <th data-column-id="backend" data-type="string" data-formatter="backend">{{ lang._('Backend') }}</th>
-                    <th data-column-id="certificate" data-type="string" data-formatter="certificate">{{ lang._('Certificate') }}</th>
+                    <th data-column-id="certificate" data-type="string" data-formatter="certificate" data-visible="false">{{ lang._('Certificate') }}</th>
                     <th data-column-id="mode" data-type="string">{{ lang._('Mode') }}</th>
-                    <th data-column-id="paranoia" data-width="7em" data-type="string">{{ lang._('Paranoia level') }}</th>
+                    <th data-column-id="paranoia" data-width="7em" data-type="string" data-visible="false">{{ lang._('Paranoia level') }}</th>
                     <th data-column-id="description" data-type="string">{{ lang._('Description') }}</th>
                     <th data-column-id="commands" data-width="7em" data-formatter="commands" data-sortable="false">{{ lang._('Commands') }}</th>
                 </tr>
@@ -592,7 +646,8 @@
                 </tr>
             </tfoot>
         </table>
-        <div class="text-muted ms-foot">
+        <div id="ms-sites-empty" class="text-muted ui-note" style="display: none;"></div>
+        <div class="hidden text-muted ui-note" data-for="help_for_sites">
             {{ lang._('A new site is in Detection only: what the rules find is logged and the request passes. Blocking refuses an attack with 403. Changes here are put into use with Apply.') }}
         </div>
         <div class="ms-foot">
@@ -601,6 +656,15 @@
         </div>
     </div>
     <div id="exclusions" class="tab-pane">
+        <div class="ui-bar clearfix">
+            <span class="pull-right">
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_exclusions"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('Rules of the Core Rule Set taken away from a site where they refuse what it needs.') }}</span>
+        </div>
+        <div class="hidden text-muted ui-note" data-for="help_for_exclusions">
+            {{ lang._('An exclusion takes rules of the Core Rule Set away from one site\'s requests where they refuse what the site needs: the narrowest is best - under a path, for one parameter. The Incidents tab makes one from what the rules found. Changes here are put into use with Apply.') }}
+        </div>
         <table id="grid-exclusions" class="table table-condensed table-hover table-striped" data-editDialog="DialogExclusion">
             <thead>
                 <tr>
@@ -610,7 +674,7 @@
                     <th data-column-id="rules" data-type="string" data-formatter="ltr">{{ lang._('Rule ids') }}</th>
                     <th data-column-id="path" data-type="string" data-formatter="ltr">{{ lang._('Only under the path') }}</th>
                     <th data-column-id="target" data-type="string" data-formatter="target">{{ lang._('Only for') }}</th>
-                    <th data-column-id="description" data-type="string">{{ lang._('Description') }}</th>
+                    <th data-column-id="description" data-type="string" data-visible="false">{{ lang._('Description') }}</th>
                     <th data-column-id="commands" data-width="7em" data-formatter="commands" data-sortable="false">{{ lang._('Commands') }}</th>
                 </tr>
             </thead>
@@ -625,15 +689,23 @@
                 </tr>
             </tfoot>
         </table>
-        <div class="text-muted ms-foot">
-            {{ lang._('An exclusion takes rules of the Core Rule Set away from one site\'s requests where they refuse what the site needs: the narrowest is best - under a path, for one parameter. The Incidents tab makes one from what the rules found. Changes here are put into use with Apply.') }}
-        </div>
+        <div id="ms-exclusions-empty" class="text-muted ui-note" style="display: none;"></div>
         <div class="ms-foot">
             <button id="applyExclusionsAct" class="btn btn-primary" type="button"><b>{{ lang._('Apply') }}</b> <i id="ms-exclusions-progress"></i></button>
             <div id="ms-exclusions-result" style="display: none; padding-top: 10px;"></div>
         </div>
     </div>
     <div id="incidents" class="tab-pane">
+        <div class="ui-bar clearfix">
+            <span class="pull-right">
+                <button id="incidentsRefreshAct" class="btn btn-default btn-xs" type="button" title="{{ lang._('Refresh') }}"><i class="fa fa-fw fa-refresh"></i></button>
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_incidents"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('What the rules found, the newest first.') }}</span>
+        </div>
+        <div class="hidden text-muted ui-note" data-for="help_for_incidents">
+            {{ lang._('What the rules found, newest first: the requests ModSecurity refused, those a rule matched and that passed - in Detection only, or below the anomaly score that blocks - and those a site answered with an error. The newest 1,000, from the audit log\'s days. Only the path of a request is shown, never its query, its headers or what a rule matched in it.') }}
+        </div>
         <table id="grid-incidents" class="table table-condensed table-hover table-striped">
             <thead>
                 <tr>
@@ -642,7 +714,7 @@
                     <th data-column-id="site_name" data-type="string" data-formatter="site">{{ lang._('Site') }}</th>
                     <th data-column-id="client" data-width="10em" data-type="string">{{ lang._('Client') }}</th>
                     <th data-column-id="path" data-type="string" data-formatter="request">{{ lang._('Request') }}</th>
-                    <th data-column-id="status" data-width="5em" data-type="string">{{ lang._('Status') }}</th>
+                    <th data-column-id="status" data-width="5em" data-type="string" data-visible="false">{{ lang._('Status') }}</th>
                     <th data-column-id="action" data-width="10em" data-type="string" data-formatter="action">{{ lang._('Action') }}</th>
                     <th data-column-id="rules" data-type="string" data-formatter="rules">{{ lang._('Rule ids') }}</th>
                     <th data-column-id="messages" data-type="string" data-visible="false">{{ lang._('Rules') }}</th>
@@ -651,10 +723,7 @@
             </thead>
             <tbody></tbody>
         </table>
-        <div class="text-muted clearfix ms-foot">
-            <button id="incidentsRefreshAct" class="btn btn-default btn-xs pull-right" type="button" title="{{ lang._('Refresh') }}"><i class="fa fa-fw fa-refresh"></i></button>
-            {{ lang._('What the rules found, newest first: the requests ModSecurity refused, those a rule matched and that passed - in Detection only, or below the anomaly score that blocks - and those a site answered with an error. The newest 1,000, from the audit log\'s days. Only the path of a request is shown, never its query, its headers or what a rule matched in it.') }}
-        </div>
+        <div id="ms-incidents-empty" class="text-muted ui-note" style="display: none;"></div>
         <div class="ms-foot"><div id="ms-incidents-result" style="display: none;"></div></div>
     </div>
     <div id="settings" class="tab-pane">
