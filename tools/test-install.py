@@ -86,9 +86,15 @@ install) echo "pkg $*" >> %(log)s
     fi
     shift 2
     for n in "$@"; do : > "$db/$n"; done
+    for n in $(cat "$db/brings" 2> /dev/null); do [ -f "$db/$n" ] || : > "$db/$n"; done
     mkdir -p "$(dirname %(httpd)s)" "$(dirname %(mod)s)"
     printf '#!/bin/sh\necho "httpd $*" >> %(log)s\n' > %(httpd)s; chmod 755 %(httpd)s; : > %(mod)s ;;
-query) [ -f "$db/pkg-query-fail" ] && exit 3; cat "$db/$3.rdeps" 2> /dev/null; exit 0 ;;
+query) [ -f "$db/pkg-query-fail" ] && exit 3
+    case "$2" in
+    %%n) ls "$db" | grep -v -e '[.]' -e '^pkg-' -e '^brings$' ;;
+    %%a) cat "$db/$3.auto" 2> /dev/null || echo 1 ;;
+    *) cat "$db/$3.rdeps" 2> /dev/null ;;
+    esac; exit 0 ;;
 delete) echo "pkg $*" >> %(log)s; rm -f "$db/$3" ;;
 esac'''
 
@@ -153,7 +159,8 @@ class Box:
             self.write(self.fake + '/usr/local/lib/mod_security2.so', '')
 
     def pkg(self, name, there=True):
-        """A package in pkg's stand-in database, or one of its flags: pkg-fail, pkg-query-fail, NAME.rdeps."""
+        """A package in pkg's stand-in database, or one of its flags: pkg-fail, pkg-query-fail, NAME.rdeps,
+        NAME.auto (0: installed by name), brings (what an install lays down beside what it is asked for)."""
         path = os.path.join(self.pkgdb, name)
         if there:
             self.write(path, there if isinstance(there, str) else '')
@@ -444,6 +451,37 @@ with tempfile.TemporaryDirectory() as tmp:
           (rc, box.called('pkg'), sorted(os.listdir(box.pkgdb)), out.strip().splitlines()[-1]),
           (0, ['pkg delete -y ap24-mod_security', 'pkg delete -y apache24'], [],
            'Web Application Firewall removed; its settings stay in config.xml'))
+    # what pkg brought with them: recorded, never one that was there before; removed where nothing needs it and
+    # no one installed it by name since
+    brought = SHARE + '/packages-brought'
+    box.pkg('gdbm')
+    box.pkg('brings', 'apr gdbm yajl')
+    box.apache(False)
+    box.forget()
+    rc, out = box.run('install/install.sh')
+    check('install.sh: the packages pkg brought with them recorded, gdbm there before left out', (rc, box.read(brought)),
+          (0, 'apr yajl\n'))
+    box.forget()
+    rc, out = box.run('install/uninstall.sh')
+    check('uninstall.sh: what came with them removed after them, gdbm there before kept, said',
+          (rc, box.called('pkg'), sorted(os.listdir(box.pkgdb)), out.count('which came with them, removed')),
+          (0, ['pkg delete -y ap24-mod_security', 'pkg delete -y apache24', 'pkg delete -y apr', 'pkg delete -y yajl'],
+           ['brings', 'gdbm'], 2))
+    for case, setup, deleted in (
+            ('yajl installed by name since', lambda: box.pkg('yajl.auto', '0\n'), ['pkg delete -y apr', 'pkg delete -y gdbm']),
+            ('another package needs apr', lambda: box.pkg('apr.rdeps', 'subversion\n'), ['pkg delete -y gdbm', 'pkg delete -y yajl']),
+            ('pkg query fails', lambda: box.pkg('pkg-query-fail'), [])):
+        box.pkg('gdbm', False)
+        box.apache(False)
+        rc, out = box.run('install/install.sh')
+        setup()
+        box.forget()
+        rc2, out = box.run('install/uninstall.sh')
+        check('uninstall.sh, %s: what came with them and was removed' % case,
+              (rc, rc2, [c for c in box.called('pkg') if 'apache24' not in c and 'ap24-' not in c]), (0, 0, deleted))
+        for flag in ('yajl.auto', 'apr.rdeps', 'pkg-query-fail', 'apr', 'yajl', 'apache24', 'ap24-mod_security'):
+            box.pkg(flag, False)
+    box.pkg('brings', False)
     # another package needs apache24: kept; a query pkg cannot answer: both kept; one already gone: passed over
     for case, setup, deleted, said in (
             ('another package needs apache24', lambda: box.pkg('apache24.rdeps', 'php-apache24\n'),

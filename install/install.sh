@@ -49,6 +49,8 @@ if ! modsecurity_present; then
     done
     if [ -n "${WANT}" ]; then
         echo "Installing OPNsense's packages:${WANT}"
+        # what pkg brings with them (apr, gdbm, yajl), told by the packages there before and after
+        HAD=$(pkg query '%n' 2> /dev/null | sort || true)
         if ! pkg install -y ${WANT}; then
             echo "The packages${WANT} could not be installed from OPNsense's repository; the plugin was not installed."
             echo "Once the firewall reaches it (System: Firmware), install the plugin again."
@@ -60,6 +62,16 @@ if ! modsecurity_present; then
         OLD=$(cat "${MARK}" 2> /dev/null || true)
         NEW="${OLD}${WANT}"
         echo "${NEW# }" > "${MARK}"
+        # and those pkg brought with them, for the removal to take away where nothing else needs them by then
+        # (2026-11-22, the XGS 136: apr, gdbm and yajl stayed after a removal). Never one that was there before.
+        BROUGHT=/usr/local/share/os-modsecurity/packages-brought
+        WITH=$(pkg query '%n' 2> /dev/null | sort | while read -r n; do
+            case " ${WANT} " in *" $n "*) continue ;; esac
+            printf '%s\n' "${HAD}" | grep -qx -- "$n" || printf '%s ' "$n"
+        done)
+        OLDB=$(cat "${BROUGHT}" 2> /dev/null || true)
+        NEWB=$(echo ${OLDB} ${WITH})
+        echo "${NEWB}" > "${BROUGHT}"
         if ! modsecurity_present; then
             echo "Apache or ModSecurity is not there after the packages: /usr/local/sbin/httpd or mod_security2.so is missing."
             exit 1

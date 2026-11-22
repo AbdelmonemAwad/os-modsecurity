@@ -265,7 +265,7 @@ common.py; the masks); `tools/test-mvc.php` 54 (a site an exclusion names refuse
 model's words, the Incidents grid's rows plain values from the incidents script, the configd actions);
 `tools/test-page.js` 68 (the exclusions not given to Apache, the line followed and its last check, the
 Exclusions and Incidents grids, a row's Exclude adding an exclusion not enabled); and every check of the first
-part again, `tools/test-install.py` 49 among them. 237 strings the GUI shows are in `source.json`; 160 have
+part again, `tools/test-install.py` 54 among them. 237 strings the GUI shows are in `source.json`; 160 have
 their Arabic in opnsense-arabic, the other 77 wait for it there. Thirteen faults planted one at a time - the
 rules never taken away not asked, a query kept in a row's path, the scores' evaluation taken as a finding, a
 site Apache is not given taken for a record, the exclusions after the Core Rule Set, an older release taken in
@@ -435,8 +435,9 @@ settings in config.xml and the Core Rule Set installed are kept.
 `sh install/uninstall.sh` stops Apache and removes the plugin's files, its menu entry and everything it
 wrote: Apache's configuration and the certificates exported for it, the Core Rule Set, its logs and what it
 last did. The settings stay in config.xml. `apache24` and `ap24-mod_security` go too when
-`install/install.sh` installed them and no other package needs them, and stay otherwise; the packages they
-brought with them stay (`pkg autoremove` takes away those nothing needs).
+`install/install.sh` installed them and no other package needs them, and stay otherwise; so do the packages
+pkg brought with them then (apr, gdbm, yajl) - each once nothing else needs it, and only where it was not
+there before and no one installed it by name since.
 
 **From a package**: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does; pkg then installs the
