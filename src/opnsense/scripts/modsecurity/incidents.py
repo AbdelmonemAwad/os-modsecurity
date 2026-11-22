@@ -49,6 +49,8 @@ TIME = re.compile(r'([0-9]{2})/([A-Z][a-z]{2})/([0-9]{4}):([0-9]{2}):([0-9]{2}):
 PART = re.compile(r'\[(id|msg|severity|data) "((?:[^"\\]|\\.)*)"\]')
 FOUND_IN = re.compile(r'found within (ARGS|REQUEST_COOKIES|REQUEST_HEADERS):([A-Za-z0-9_.\[\]-]{1,128}):')
 SCORE = re.compile(r'(?:Total Score|blocking)[:=] ?\(?([0-9]{1,6})')
+# ModSecurity's own refusal of a request body too large for its limit, with files or without.
+LIMIT = re.compile(r'\ARequest body (?:\(Content-Length\) |no files data length )?is larger than the configured limit')
 KINDS = {'ARGS': 'args', 'REQUEST_COOKIES': 'cookie', 'REQUEST_HEADERS': 'header'}
 # The Core Rule Set's own evaluation and reports: the score's judgement, not a finding.
 EVALUATION = ((949000, 949999), (959000, 959999), (980000, 980999))
@@ -143,6 +145,16 @@ def findings(messages):
     return rules, set() if untargeted else targets, score
 
 
+def limit_refused(part):
+    """Whether ModSecurity refused the request for its body's size: a site's limit or modsecurity.conf's, with
+    SecRequestBodyLimitAction Reject. ModSecurity 2.9 answers it 413 and writes no action part for it, so it is
+    known by its message, and only where the engine blocks: in Detection only the same message is written and the
+    request passes (2026-11-22, the XGS 136: such a 413 was shown as detected, or logged for its status)."""
+    messages = part['audit_data'].get('messages')
+    return (part['audit_data'].get('engine_mode') == 'ENABLED' and part['response'].get('status') == 413 and
+            isinstance(messages, list) and any(isinstance(m, str) and LIMIT.search(m) for m in messages))
+
+
 def site_of(host, entries):
     """The site whose names take a host name, as Apache chose its virtual host among the sites it is given: a
     name exactly, else a wildcard's; None for a name no site has."""
@@ -178,7 +190,7 @@ def row(record, entries):
     messages = part['audit_data'].get('messages')
     rules, targets, score = findings(messages if isinstance(messages, list) else [])
     action = part['audit_data'].get('action') if isinstance(part['audit_data'].get('action'), dict) else {}
-    if action.get('intercepted') is True:
+    if action.get('intercepted') is True or limit_refused(part):
         done = 'blocked'
     elif rules:
         done = 'detected'

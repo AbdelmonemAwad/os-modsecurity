@@ -275,8 +275,21 @@ def exclusion_context(usable):
             ctl = ['ctl:ruleRemoveById=%s' % (str(first) if first == last else '%d-%d' % (first, last))
                    for first, last in item['ids']]
         out.append({'uuid': item['uuid'], 'rule': EXCLUSION_BASE + index, 'rx': common.server_name_rx(item['names']),
-                    'path': item['path'], 'ctl': ','.join(ctl)})
+                    'path': item['path'], 'path_op': path_operator(item['path']), 'ctl': ','.join(ctl)})
     return out
+
+
+def path_operator(path):
+    """ModSecurity's operator for an exclusion's path: the requests to that path and under it. A path that ends
+    in / is a directory, every path in it taken (@beginsWith); any other is the path itself and those under it as a
+    directory - /q and /q/..., never /qx or /query, which merely start with its letters (2026-11-22, the XGS 136:
+    an exclusion a row's Exclude made for /q took the rule away from /qx too). '' for none. The path holds only
+    common.PATH's characters, of which the dot alone means anything to a regular expression."""
+    if not path:
+        return ''
+    if path.endswith('/'):
+        return '@beginsWith ' + path
+    return '@rx ^' + path.replace('.', '\\.') + '(?:/|$)'
 
 
 def plan(root, conf, entries, listen_found=None, run=subprocess.run):

@@ -67,7 +67,8 @@ installed), one page, off by default:
 - **exclusions** - the Exclusions tab: rules of the Core Rule Set taken away from one site's requests where
   they refuse what the site needs, the Core Rule Set's own way of handling a false positive at run time (its
   documentation's rule exclusions): by rule ids or ranges of them, 50 at most; for every request of the site,
-  or only those whose path starts with one given; and either whole, or only for one parameter, cookie or
+  or only those to a path given and under it (`/api/` every path in it, `/admin` itself and `/admin/...`, never
+  `/administrator`); and either whole, or only for one parameter, cookie or
   header, which the rules then leave alone while they inspect the rest (`ctl:ruleRemoveById`,
   `ctl:ruleRemoveTargetById`; with a target, single ids, as ModSecurity takes a target off one rule at a time).
   Each is a rule of this plugin (ids 18001 to 18999) before the Core Rule Set's rules, matched by the site's
@@ -78,7 +79,8 @@ installed), one page, off by default:
   checked), is left out and named under the cards. A site an exclusion names cannot be deleted until the exclusion is (OPNsense's
   own check of an item in use).
 - **the Incidents tab** - what the rules found, newest first, read from the audit log through configd (it is
-  root's): each request ModSecurity refused (*blocked*), each one a rule matched that passed - in Detection
+  root's): each request ModSecurity refused (*blocked*) - one with a body too large for its limit among them -
+  each one a rule matched that passed - in Detection
   only, or below the anomaly score that blocks (*detected*) - and each one a site answered with an error
   (*logged for its status*); its time, its site by the host name it asked for (among the sites Apache is
   given, as Apache chose its virtual host), the client's address, the method and the path, the status, the
@@ -240,7 +242,7 @@ The page then says it was installed by hand.
 ## What is tested
 
 **The second part** - on 2026-11-22, from this branch, away from an appliance, under Python 3.14, PHP 8.5 and
-node 24: `tools/test-setup.py` 304 checks (the shared table of rule ids, content types and body limits; each
+node 24: `tools/test-setup.py` 306 checks (the shared table of rule ids, content types and body limits; each
 site's methods, further content types and limits read and refused as the model refuses them; the exclusions
 given to Apache and those left out by their reasons, at most 999; the paranoia rule with a site's methods and
 content types after the Core Rule Set's own, and a site of none of its own as the first part wrote it; the
@@ -249,7 +251,7 @@ rule; the limits in the virtual hosts; the status's exclusions left out and the 
 `tools/test-crs.py` 85 (the newest of 4, the line a version is of, Install of the newest of 4 and back to 4.25,
 never an older release of a line, an archive by hand of the line followed, and the daily follow - off, not by
 itself, of another line, nothing installed, installed and applied, the newest already there, unsigned - each
-kept for the page); `tools/test-incidents.py` 18 (audit logs written as ModSecurity 2.9 writes them in JSON:
+kept for the page); `tools/test-incidents.py` 19 (audit logs written as ModSecurity 2.9 writes them in JSON:
 blocked, detected and logged for its status, each rule once with its id, the evaluation and reports left out,
 the score, a site by a name, by a wildcard and none, the one target of every finding and none where one finding has no target, no query, header or
 matched text passed on, newest first across days, the rows and bytes read bounded); `tools/test-model.php` 217

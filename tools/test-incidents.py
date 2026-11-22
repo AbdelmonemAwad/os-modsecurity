@@ -161,6 +161,20 @@ got = incidents.incidents()
 check('a day file read from its end only as far as the budget: the newest records, more said', [
     [r['id'] for r in got['rows']][:1], got['more']], [[], True])
 incidents.READ_MAX = saved
+too_large = 'Request body (Content-Length) is larger than the configured limit (1048576).'
+no_files = 'Request body no files data length is larger than the configured limit (16384).'
+check('a body too large for its limit, refused 413 with no action part as ModSecurity 2.9 writes it: blocked, with a '
+      'rule\'s finding or none; in Detection only, as found; a 413 of the backend\'s own: logged', [
+          incidents.row(json.loads(record('22/Nov/2026:04:46:16 +0000', 'b1', 'www.example.com', 'POST /b HTTP/1.1', 413,
+                                          [no_files], True).replace('"action"', '"unused"')), [])['action'],
+          incidents.row(json.loads(record('22/Nov/2026:04:46:16 +0000', 'b2', 'www.example.com', 'POST /b HTTP/1.1', 413,
+                                          [message(920450, 'HTTP header is restricted by policy'), too_large],
+                                          True).replace('"action"', '"unused"')), [])['action'],
+          incidents.row(json.loads(record('22/Nov/2026:04:46:16 +0000', 'b3', 'www.example.com', 'POST /b HTTP/1.1', 413,
+                                          [too_large])), [])['action'],
+          incidents.row(json.loads(record('22/Nov/2026:04:46:16 +0000', 'b4', 'www.example.com', 'POST /b HTTP/1.1', 413,
+                                          [], True).replace('"action"', '"unused"')), [])['action']],
+      ['blocked', 'blocked', 'logged', 'logged'])
 check('a time that is none: none', [incidents.when(''), incidents.when('32/Nov/2026:00:00:00 +0000'),
                                     incidents.when('01/Foo/2026:00:00:00')], [None, None, None])
 shutil.rmtree(common.LOGS)

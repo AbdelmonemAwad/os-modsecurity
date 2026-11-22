@@ -114,7 +114,7 @@
  "OPTIONS",
  "Only for",
  "Only for a",
- "Only for requests whose path starts with this one, such as /api/ or /admin/upload.php - the path without its query, as the browser sent it, letters and digits as they are written. Empty: every request of the site.",
+ "Only for requests to this path or under it, such as /api/ or /admin/upload.php - /admin takes /admin and /admin/..., never /administrator. The path without its query, as the browser sent it, letters and digits as they are written. Empty: every request of the site.",
  "Only under the path",
  "PATCH",
  "POST",

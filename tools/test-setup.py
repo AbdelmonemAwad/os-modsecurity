@@ -29,6 +29,7 @@ import base64
 import datetime
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -439,6 +440,13 @@ check('the exclusions: after the marker and before the Core Rule Set, ids from 1
     'SecRule SERVER_NAME "@rx ^(?:.+\\.intranet\\.example\\.org)$" "id:18002,phase:1,pass,nolog,t:none,t:lowercase,chain"',
     'SecRule REQUEST_FILENAME "@beginsWith /api/" "t:none,ctl:ruleRemoveTargetById=942100;ARGS:query,'
     'ctl:ruleRemoveTargetById=932100;ARGS:query"'])
+check('an exclusion\'s path: a directory by its start, any other path itself and under it - never a longer name',
+      [setup.path_operator(p) for p in ('', '/api/', '/q', '/admin/upload.php')],
+      ['', '@beginsWith /api/', '@rx ^/q(?:/|$)', '@rx ^/admin/upload\\.php(?:/|$)'])
+check('the path /q as ModSecurity\'s expression takes it: /q and /q/x, not /qx or /query; /admin/upload.php not '
+      '/admin/uploadXphp', [bool(re.match(setup.path_operator(p)[4:], x)) for p, x in (
+          ('/q', '/q'), ('/q', '/q/x'), ('/q', '/qx'), ('/q', '/query'), ('/admin/upload.php', '/admin/upload.php'),
+          ('/admin/upload.php', '/admin/uploadXphp'))], [True, True, False, False, True, False])
 check('the exclusions between the marker and the Core Rule Set\'s rules', [
     lines.index('SecMarker OS_MODSECURITY_SITES') < lines.index(excluding[0]),
     lines.index(excluding[-1]) < next(i for i, x in enumerate(lines) if x.startswith('IncludeOptional'))], [True, True])
