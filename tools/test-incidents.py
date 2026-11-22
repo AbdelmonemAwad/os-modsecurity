@@ -164,7 +164,8 @@ incidents.READ_MAX = saved
 too_large = 'Request body (Content-Length) is larger than the configured limit (1048576).'
 no_files = 'Request body no files data length is larger than the configured limit (16384).'
 check('a body too large for its limit, refused 413 with no action part as ModSecurity 2.9 writes it: blocked, with a '
-      'rule\'s finding or none; in Detection only, as found; a 413 of the backend\'s own: logged', [
+      'rule\'s finding or none; in Detection only too, which ModSecurity 2.9.15 refuses the same; a 413 of the '
+      'backend\'s own: logged', [
           incidents.row(json.loads(record('22/Nov/2026:04:46:16 +0000', 'b1', 'www.example.com', 'POST /b HTTP/1.1', 413,
                                           [no_files], True).replace('"action"', '"unused"')), [])['action'],
           incidents.row(json.loads(record('22/Nov/2026:04:46:16 +0000', 'b2', 'www.example.com', 'POST /b HTTP/1.1', 413,
@@ -174,7 +175,7 @@ check('a body too large for its limit, refused 413 with no action part as ModSec
                                           [too_large])), [])['action'],
           incidents.row(json.loads(record('22/Nov/2026:04:46:16 +0000', 'b4', 'www.example.com', 'POST /b HTTP/1.1', 413,
                                           [], True).replace('"action"', '"unused"')), [])['action']],
-      ['blocked', 'blocked', 'logged', 'logged'])
+      ['blocked', 'blocked', 'blocked', 'logged'])
 pcre = ('Rule 20c75650f370 [id "932250"][file "/usr/local/etc/os-modsecurity/crs/4.25.2/rules/REQUEST-932-APPLICATION-'
         'ATTACK-RCE.conf"][line "525"] - Execution error - PCRE limits exceeded (-47): (null).')
 check('a rule that could not run (the match limit of PCRE) is no finding: a record of it alone with 200 is no row; beside a '

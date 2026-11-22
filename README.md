@@ -50,10 +50,12 @@ installed), one page, off by default:
 - **modes** - *Detection only*, every new site's first mode: each request is inspected and what the rules
   find is written to the audit log, and the request passes. *Blocking*: a request the Core Rule Set judges
   an attack, by its anomaly score, is refused with 403. ModSecurity's own `SecRuleEngine`, set in each
-  site's virtual hosts. In Blocking two more things are refused: a request body larger than the site's
-  limits - 12.5 MiB with files and 128 KiB without unless the site has its own - with 413, before the Core
-  Rule Set reads it (ModSecurity's recommended limits; what Detection only does with such a body is not
-  measured yet); and, at every paranoia level, a method the site does not allow (rule 911100) or a request
+  site's virtual hosts. Two more things are refused: a request body larger than the site's limits - 12.5
+  MiB with files and 128 KiB without unless the site has its own - with 413, before the Core Rule Set reads
+  it (ModSecurity's recommended limits), in Detection only too: ModSecurity 2.9.15 refuses a form above the
+  limit without files there with 413, and answers a file above the limit with 500, its body cut at the limit
+  (the XGS 136, 2026-11-22; the second XGS 3300 had the same figures on 2026-11-20); and, in Blocking at every
+  paranoia level, a method the site does not allow (rule 911100) or a request
   content type neither the Core Rule Set nor the site lists (920420). The site dialog says both.
 - **what a site takes** - its **methods**, GET, HEAD, POST and OPTIONS by default, the Core Rule Set's own,
   and PUT, PATCH, DELETE and WebDAV's (PROPFIND, PROPPATCH, MKCOL, COPY, MOVE, LOCK, UNLOCK, REPORT) where its
@@ -374,7 +376,8 @@ back as found after it:
   a script tag and a `../` path answered and logged with 942100, 941100 and 930100; every audit record JSON,
   Authorization and Cookie masked;
 - **Blocking** - the three refused with 403 and a plain request 200; a host no site names 403 by the catch-all;
-  a 200 KiB form and a 13 MiB file 413; in Detection only both 200;
+  a 200 KiB form and a 13 MiB file 413; in Detection only ~~both 200~~ a plain form and an SQL injection in a
+  form 200, the 200 KiB form 413 and the 13 MiB file 500, as that lab measured them;
 - **two sites** - each its own record (920230 in shop's, not www's); a host name of another site refused at the
   save; a configuration Apache refuses: Apply refused ("config") and Apache left running the one before;
 - **the listeners** - a change of F1's address applied again and another interface's not; every address; no

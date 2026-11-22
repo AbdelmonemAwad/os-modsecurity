@@ -153,11 +153,12 @@ def findings(messages):
 def limit_refused(part):
     """Whether ModSecurity refused the request for its body's size: a site's limit or modsecurity.conf's, with
     SecRequestBodyLimitAction Reject. ModSecurity 2.9 answers it 413 and writes no action part for it, so it is
-    known by its message, and only where the engine blocks: in Detection only the same message is written and the
-    request passes (2026-11-22, the XGS 136: such a 413 was shown as detected, or logged for its status)."""
+    known by its message and the 413 - in Detection only too, where ModSecurity 2.9.15 still refuses a form above
+    the limit without files with 413 (2026-11-22, the XGS 136: such a 413 was shown as detected, or logged for its
+    status). A file above the limit in Detection only is answered 500, an error of its own: logged for it."""
     messages = part['audit_data'].get('messages')
-    return (part['audit_data'].get('engine_mode') == 'ENABLED' and part['response'].get('status') == 413 and
-            isinstance(messages, list) and any(isinstance(m, str) and LIMIT.search(m) for m in messages))
+    return (part['response'].get('status') == 413 and isinstance(messages, list) and
+            any(isinstance(m, str) and LIMIT.search(m) for m in messages))
 
 
 def site_of(host, entries):
