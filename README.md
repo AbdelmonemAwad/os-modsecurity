@@ -265,7 +265,8 @@ common.py; the masks); `tools/test-mvc.php` 54 (a site an exclusion names refuse
 model's words, the Incidents grid's rows plain values from the incidents script, the configd actions);
 `tools/test-page.js` 68 (the exclusions not given to Apache, the line followed and its last check, the
 Exclusions and Incidents grids, a row's Exclude adding an exclusion not enabled); and every check of the first
-part again, `tools/test-install.py` 54 among them. 237 strings the GUI shows are in `source.json`; 160 have
+part again, `tools/test-install.py` 55 among them (post-deinstall leaving the directories of the package's
+files to pkg). 237 strings the GUI shows are in `source.json`; 160 have
 their Arabic in opnsense-arabic, the other 77 wait for it there. Thirteen faults planted one at a time - the
 rules never taken away not asked, a query kept in a row's path, the scores' evaluation taken as a finding, a
 site Apache is not given taken for a record, the exclusions after the Core Rule Set, an older release taken in
