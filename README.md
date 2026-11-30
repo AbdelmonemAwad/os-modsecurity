@@ -30,7 +30,8 @@ and passed to the site's backend.
 > [What is tested](#what-is-tested).
 >
 > **The second part, written (2026-11-22), ~~not yet run on an appliance~~ run on the second XGS 3300 and
-> the XGS 136 on 2026-11-22, and on the second XGS 3300 again on 2026-11-29 and 2026-11-30:** the Incidents
+> the XGS 136 on 2026-11-22, on the second XGS 3300 again on 2026-11-29 and 2026-11-30, and on the XGS 136
+> again on 2026-11-30:** the Incidents
 > tab - what the rules found, from the audit log, each finding with its rule id - the Exclusions tab, each
 > site's methods, content types and request body limits, and the Core Rule Set's line chosen and followed
 > each day. Not run yet on a plain OPNsense, nor in a browser.
@@ -155,9 +156,10 @@ processor, never in hardware - a reverse proxy ends every connection on the fire
 os-xgs-npu's flow makers offloads (a way out by `lo0`); on the second XGS 3300 (its coprocessor on vendor
 version 22), 2,000 requests one at a time through Apache and the Core Rule Set at paranoia level 1 (plain
 HTTP, Detection only): 148 a second, no flow in hardware, and about 75 a second for each host core, derived
-from the processor time a request took - not a load test. On the XGS 136: not measured yet. The cost of
-each paranoia level, measured on the second XGS 3300 on 2026-11-29 with the client on the firewall itself,
-is under [What is tested](#what-is-tested).
+from the processor time a request took - not a load test. On the XGS 136: ~~not measured yet~~ phase 0's
+measurement across F1 not made. The cost of each paranoia level, measured with the client on the firewall
+itself on the second XGS 3300 on 2026-11-29 and on the XGS 136 on 2026-11-30, is under
+[What is tested](#what-is-tested).
 
 ## Engine, and why it is not the plan's
 
@@ -236,9 +238,13 @@ The page then says it was installed by hand.
   136 and a plain OPNsense.~~ Run on the second XGS 3300 and the XGS 136 ([What is tested](#what-is-tested)).
 - **the second part on a plain OPNsense** - not run yet: it waits for the lab's virtual machines to be
   started, which needs administrator rights on the machine that hosts them. So do the TLS points there.
-- **the second part's boot, cost and package on the XGS 136** - not finished: after a reboot with the second
+- ~~**the second part's boot, cost and package on the XGS 136** - not finished: after a reboot with the second
   part's configuration on 2026-11-30, the XGS 136 gave no answer on its lab link, and nothing could be read on
-  it (below). The cost of each paranoia level and the package's build, `pkg add` and `pkg delete` wait for it.
+  it (below). The cost of each paranoia level and the package's build, `pkg add` and `pkg delete` wait for it.~~
+  Run on the XGS 136 on 2026-11-30: four boots with the second part's configuration, Apply's times, the cost
+  of each level and the package ([What is tested](#what-is-tested)). Why the first of those boots left the box
+  without an answer on F1 for 12 h 43 min is not known; the three boots after it answered on F1 again within
+  about 2 minutes.
 - **the lab** - ~~none of this has run on an appliance yet.~~ run on 2026-11-20 on the second XGS 3300, the
   XGS 136 and a plain OPNsense in plain HTTP ([What is tested](#what-is-tested)); TLS - a site's certificate, an
   HTTPS backend's - ~~waits for a test certificate~~ run on the second XGS 3300 and the XGS 136 on 2026-11-22,
@@ -254,7 +260,7 @@ The page then says it was installed by hand.
   renewed certificate taken by the daily check; what an audit record's rule messages (part H) hold of a
   masked header.~~ Not measured yet: false positives on real sites; the grid's refusal shown in OPNsense's
   dialog (the page in a browser, below); what an audit record's rule messages (part H) hold of a masked
-  header; TLS's cost; on the XGS 136, the cost of each paranoia level.
+  header; TLS's cost; ~~on the XGS 136, the cost of each paranoia level~~ (measured on 2026-11-30).
 - **the page in a browser** - not opened yet, in either theme or language: its pictures are taken in one
   sitting at the end, signed in to each box's web GUI.
 
@@ -280,8 +286,9 @@ common.py; the masks); `tools/test-mvc.php` 54 (a site an exclusion names refuse
 model's words, the Incidents grid's rows plain values from the incidents script, the configd actions);
 `tools/test-page.js` 83 (the exclusions not given to Apache, the line followed and its last check, the
 Exclusions and Incidents grids, a row's Exclude adding an exclusion not enabled); and every check of the first
-part again, `tools/test-install.py` 55 among them (post-deinstall leaving the directories of the package's
-files to pkg). 246 strings the GUI shows are in `source.json`; 161 have
+part again, `tools/test-install.py` 57 among them (post-deinstall leaving the directories of the package's
+files to pkg; install.sh, as the package's post-install, running the model's migrations after the files are
+laid down and before the Apply). 246 strings the GUI shows are in `source.json`; 161 have
 their Arabic in opnsense-arabic, the other 85 wait for it there. Thirteen faults planted one at a time - the
 rules never taken away not asked, a query kept in a row's path, the scores' evaluation taken as a finding, a
 site Apache is not given taken for a record, the exclusions after the Core Rule Set, an older release taken in
@@ -393,22 +400,107 @@ five packages from OPNsense's repository):
   directories before pkg did. Both fixed in this branch (released 1.0.1 has the second);
 - the box put back as found after it.
 
-On 2026-11-30 between 03:19 and 03:22 UTC, from this branch's last commit, the package again on the second
+On 2026-11-30 between 03:19 and 03:22 UTC, from this branch at c39f82d, the package again on the second
 XGS 3300, from a box without the plugin or Apache: make-package.sh exit 0 in 1 s (70,285 bytes, 33 files),
 ending with `pkg install apache24 ap24-mod_security` before `pkg add`; that install exit 0 in 8 s; `pkg add`
 exit 0 in 2 s, the page and its menu there, the plugin off; `pkg delete os-modsecurity` exit 0 in 2 s with no
 `unlinkat` line, nothing of the plugin left after it, the two packages still installed until deleted by
 name; the box put back as found.
 
-On the XGS 136, on 2026-11-30 between 00:48 and 00:51 UTC, from this branch with the code of 2026-11-22
-installed the same way (rc 0 in 12 s): the same configuration as the second XGS 3300's boot applied (2 sites,
-1 exclusion, Apache on F1's address, port 8080 only), and before the reboot a plain request 200, the excluded
-request 200, the same attack under /r or in another parameter 403, the script tag 403, shop's level-2 request
-200. Then a reboot with the IPsec tunnel to the second XGS 3300 up: the box has given no answer on F1 since -
-no ping, no ssh, nothing on 443 or 8080 - for more than three hours, and nothing on it could be read. The
-cause is not known yet. The plugin's only work at boot is one Apply, every step of it bounded by a timeout
-and run after the filter and ssh are set up (read in the code, not tested). Its boot, times, cost of each
-level and package wait for the box to answer again.
+On the XGS 136 (its coprocessor on vendor version 21, OPNsense 26.7.9_1, 4 host cores), on 2026-11-30 between
+00:48 and 00:51 UTC, from this branch with the code of 2026-11-22 installed the same way (rc 0 in 12 s): the
+same configuration as the second XGS 3300's boot applied (2 sites, 1 exclusion, Apache on F1's address, port
+8080 only), and before the reboot a plain request 200, the excluded request 200, the same attack under /r or
+in another parameter 403, the script tag 403, shop's level-2 request 200. Then a reboot with the IPsec tunnel
+to the second XGS 3300 up: ~~the box has given no answer on F1 since - no ping, no ssh, nothing on 443 or
+8080 - for more than three hours, and nothing on it could be read. The cause is not known yet.~~ the box
+booted completely - no panic, no new crash dump, every service started, the plugin's boot task run - but gave
+no answer over IP on F1 for 12 h 43 min: its address answered ARP, and ping, ssh, 443 and 8080 nothing, while
+another of its ports still answered the second XGS 3300 and pf logged no block on F1. A reboot from its web
+GUI at 13:34 UTC brought F1 back. The cause is not known. The plugin's only work at boot is one Apply, every
+step of it bounded by a timeout and run after the filter and ssh are set up; it ran the same way in that
+boot and in the three after it, which all answered on F1 again (below). ~~Its boot, times, cost of each
+level and package wait for the box to answer again.~~
+
+On the XGS 136 again, on 2026-11-30 between 13:42 and 13:52 UTC, the box as that reboot left it:
+
+- **a boot with the second part's configuration** - the reboot from the web GUI, with the configuration
+  above: the plugin's boot task at 13:36:09 UTC, ssh over F1 from 13:36:22; read at 506 s of uptime: Apache
+  running by itself on F1's address, port 8080 only, 2 processes, the status naming 2 sites (1 in Blocking,
+  1 in Detection only) and 1 exclusion, `httpd -t` good; with the backend down a plain request 503 and an
+  attack 403; with it up a plain request 200, the excluded request 200, the same attack under /r or in
+  another parameter 403, the script tag 403, shop's level-2 request 200, a host no site names 403; nothing on
+  8080 at the LAN's address or on loopback;
+- **times** - Apply as a reload 0.67, 0.66 and 0.66 s, as a start 0.74, 1.10 and 0.75 s, `httpd -t` 0.11 s
+  three times; 2 processes, 110,160 KiB resident;
+- **the cost of each paranoia level** - as on the second XGS 3300, Apache's `ab` on the firewall itself with
+  keep-alive, a plain GET of the site, every answer 200; the client, Apache and the backend share the box's
+  4 host cores, so it is not a load test:
+
+  | Mode, level | Connections, requests | Requests a second | Mean | p50 / p90 / p99 | Apache's processor time a request |
+  |---|---|---|---|---|---|
+  | Detection only, 1 | 1, 2,000 | 214.6 | 4.66 ms | 4 / 5 / 8 ms | 4.180 ms |
+  | Detection only, 2 | 1, 2,000 | 158.7 | 6.30 ms | 6 / 7 / 10 ms | 5.765 ms |
+  | Detection only, 3 | 1, 2,000 | 139.2 | 7.19 ms | 7 / 9 / 13 ms | 6.665 ms |
+  | Detection only, 4 | 1, 2,000 | 136.7 | 7.32 ms | 7 / 9 / 14 ms | 6.785 ms |
+  | Blocking, 1 | 1, 2,000 | 209.2 (again: 205.9) | 4.78 ms | 4 / 6 / 8 ms | 4.275 ms |
+  | Blocking, 4 | 1, 2,000 | 124.5 (again: 139.8) | 8.03 ms | 7 / 9 / 14 ms | 6.905 ms |
+  | Blocking, 1 | 4, 4,000 | 536.0 | 7.46 ms | 7 / 8 / 13 ms | 6.157 ms |
+  | Blocking, 4 | 4, 4,000 | 356.8 | 11.21 ms | 11 / 12 / 19 ms | 9.843 ms |
+
+  The first Blocking level-4 run had one request of 957 ms; run again, 139.8 a second and 6.620 ms. For
+  comparison, the same Apache with the rule engine off: 2,098.4 a second on one connection and 2,679.8 on
+  four, 0.175 and 0.190 ms of processor time a request; the backend alone 3,478.4. With four connections the
+  host was 4 to 5% idle, so those two rows are bounded by the box's 4 cores;
+- **the package** - from a box without the plugin or Apache, at c39f82d: make-package.sh exit 0 (70,294
+  bytes, 33 files), naming `pkg install apache24 ap24-mod_security` first; that install exit 0 in 10 s (5
+  packages from OPNsense's repository); `pkg add` exit 0 in 2 s with no "Missing dependency" line, the page,
+  its menu and its 8 configd actions there; `pkg delete os-modsecurity` exit 0 with no `unlinkat` and no "No
+  such file" line, nothing of the plugin left; the two packages deleted by name after it, the box's packages
+  as before. make-package.sh said "commit unknown" there, and its SHA256 could not be built again (below);
+- the box put back as found after it; os-xgs-npu's verify.sh: 15 passed, 0 failed, 1 to look at.
+
+Two faults were found in that run, both fixed in this branch:
+
+- **the install by hand left the settings' section at version 0.0.0** - `install/install.sh` did not run the
+  model's migrations, which the package's post-install runs, so at the next boot OPNsense's migrations saved
+  config.xml (seen at the first boot above, at 00:52:34 UTC), a revision no one made. Read, not tested, as a
+  cause of that boot's silence on F1. install.sh now runs them;
+- **a package built from a `git archive` tree** said "commit unknown", and no two builds had the same SHA256 -
+  from a checkout either: the package's file list kept each staged file's own time. make-package.sh now reads
+  the commit and its date from the tree's `.source-commit` where there is no `.git`, and gives the staged files
+  the commit's date.
+
+On a FreeBSD 15.1 build machine with pkg 2.8.4, not an appliance, at 198eda5: built from a git clone, from a
+`git archive` tree with its `.source-commit` in another time zone, from one with every file touched, and from
+one stamped with GitHub's UTC form of the date: commit 198eda572 and the same SHA256 all four times. The
+script before it, on the same tree: "commit unknown" and a new SHA256 at each build.
+
+Both fixes again on the boxes, on 2026-11-30, from this branch at 198eda5, each box from one without the
+plugin, Apache or the settings' section, the plugin's tree copied to it and `install/install.sh` run - on
+the second XGS 3300 between 14:09 and 14:13 UTC, on the XGS 136 between 16:02 and 16:05 UTC:
+
+- **the install** - rc 0 in 7 s (the second XGS 3300) and 4 s (the XGS 136); its output says "Migrated
+  OPNsense\ModSecurity\ModSecurity from 0.0.0 to 1.0.0" once, with one save of config.xml; the section at
+  1.0.0 at once and no migration left of any plugin; OPNsense's migrations run again: nothing, config.xml
+  unchanged;
+- **the package** - make-package.sh 70,281 bytes, 33 files, "commit 198eda572" and SHA256
+  0e8d6fca87941dbda2ce6bfaa6239300acef1f68c499e014ed9b7d8eae2a7d9a from the tree and from a copy with every
+  file touched, on both boxes, the same as the build machine's; `pkg install apache24 ap24-mod_security`,
+  `pkg add` and `pkg delete` exit 0, no "Missing dependency" and no `unlinkat` line, nothing of the plugin left;
+- each box put back as found; verify.sh 10, 0, 1 on the second XGS 3300 and 15, 0, 1 on the XGS 136.
+
+On the XGS 136, on 2026-11-30 between 17:56 and 18:06 UTC, two reboots with the second part's configuration
+(2 sites, 1 exclusion, as in the first boot above), each with `sync` and `shutdown -r now`, the IPsec tunnel
+with no SA:
+
+- **with the code of 2026-11-22** - ssh and ping on F1 again 127 s after the reboot; the boot before ended
+  clean, no panic, watchdog or debugger line, no new crash dump, the reset a software reboot; config.xml as
+  before the reboot; the plugin back by itself, with every answer as at 13:43 above;
+- **the first boot after an install by hand of 198eda5** - F1 again after 128 s, the same clean boot;
+  config.xml as before the reboot, with no new backup: the boot saved nothing, where the first boot above
+  saved at 00:52:34 UTC; the section at 1.0.0, no migration left; every answer as above;
+- the box put back as found after each; verify.sh 15, 0, 1 each time.
 
 **The first part** - on 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
 node 24:
@@ -543,8 +635,10 @@ sites; the page in a browser; the second part on an appliance (above).~~
 Not tested: false positives on real sites; the page in a browser - its grids, the Exclude button clicked,
 the dialog's refusals, both themes and the Arabic page (its pictures are taken in one sitting at the end);
 a plain OPNsense for the second part and for TLS (the lab's virtual machines wait to be started, which needs
-administrator rights on the machine that hosts them); on the XGS 136, a boot with the second part's
-configuration, its times, the cost of each level and the package (above).
+administrator rights on the machine that hosts them); ~~on the XGS 136, a boot with the second part's
+configuration, its times, the cost of each level and the package (above)~~ run on 2026-11-30 (above). Not
+known: why the XGS 136's first boot with the second part's configuration, on 2026-11-30, left it without an
+answer on F1 for 12 h 43 min; the three boots after it, with the same configuration, did not.
 
 ~~Not tested: anything on an appliance (above) - Apache itself has not read this configuration yet.~~
 
