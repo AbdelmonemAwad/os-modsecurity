@@ -21,6 +21,10 @@ rule.
 Plugin Changelog
 ================
 
+1.0.2
+
+* Phase 2: the Incidents tab, rule exclusions, each site's own limits
+
 1.0.1
 
 * install.sh installs Apache and ModSecurity where they are not there
