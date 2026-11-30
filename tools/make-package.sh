@@ -510,4 +510,10 @@ echo "read it before installing it:"
 echo "  pkg info -F '${RESULT}'"
 echo "  pkg info -lF '${RESULT}'"
 echo "install it with:"
+# pkg add takes the dependencies of a package file only from the file's own folder, never from a
+# repository: where one is not installed yet, it stops with "Missing dependency" and installs nothing
+# (OPNsense 26.7.9_1). So the packages it needs come first, from OPNsense's repository.
+if [ -n "${PLUGIN_DEPENDS}" ]; then
+	echo "  pkg install ${PLUGIN_DEPENDS}"
+fi
 echo "  pkg add '${RESULT}'"

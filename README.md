@@ -441,8 +441,17 @@ pkg brought with them then (apr, gdbm, yajl) - each once nothing else needs it, 
 there before and no one installed it by name since.
 
 **From a package**: `tools/make-package.sh` builds it on a firewall, and
-`release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does; pkg then installs the
-two packages with it.
+`release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does. `pkg add` takes a
+package file's dependencies only from the file's own folder, never from OPNsense's repository: where Apache
+is not installed, it stops at "Missing dependency 'ap24-mod_security'" and installs nothing. So the two
+packages come first, as make-package.sh says when it ends:
+
+```sh
+pkg install apache24 ap24-mod_security
+pkg add ./os-modsecurity-<version>.pkg
+```
+
+`pkg delete os-modsecurity` leaves the two packages installed.
 
 ## Updates
 
