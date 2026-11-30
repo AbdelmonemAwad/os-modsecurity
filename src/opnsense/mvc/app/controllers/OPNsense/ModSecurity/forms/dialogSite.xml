@@ -38,13 +38,41 @@
         <id>site.mode</id>
         <label>Mode</label>
         <type>dropdown</type>
-        <help>Detection only: every request is inspected and what the rules find is logged, and the request passes - the first mode of a new site, to see what the rules would refuse before they refuse it. Blocking: a request the rules judge an attack is refused with 403. So is, at every level, a method other than GET, HEAD, POST and OPTIONS - a WebDAV or REST backend's PUT, DELETE or PROPFIND - or a content type the Core Rule Set does not list: keep such a site in Detection only. And in Blocking a request body larger than 12.5 MiB with files, or 128 KiB without, is refused with 413.</help>
+        <help>Detection only: every request is inspected and what the rules find is logged, and the request passes - the first mode of a new site, to see what the rules would refuse before they refuse it. Blocking: a request the rules judge an attack is refused with 403. So is, at every level, a method the site does not allow, or a content type neither the Core Rule Set nor the site lists - see Methods and Further content types. And a request body larger than the site's limits is refused with 413 - in Detection only too, as ModSecurity 2.9 does it, where a file above the limit is answered 500. A rule that refuses what the site needs is taken away for it in Exclusions.</help>
     </field>
     <field>
         <id>site.paranoia</id>
         <label>Paranoia level</label>
         <type>dropdown</type>
         <help>How many of the Core Rule Set's rules run: 1 has the fewest false positives and suits most sites; each level up adds rules that find more attacks, and refuse more ordinary requests. Raise it after the site has run in Detection only at it.</help>
+    </field>
+    <field>
+        <id>site.methods</id>
+        <label>Methods</label>
+        <type>select_multiple</type>
+        <help>The methods the rules let through for this site, at every paranoia level: GET, HEAD, POST and OPTIONS by default, the Core Rule Set's own. A REST backend may need PUT, PATCH and DELETE; a WebDAV one PROPFIND, MKCOL, COPY, MOVE, LOCK and the rest. In Blocking, any other method is refused with 403.</help>
+    </field>
+    <field>
+        <id>site.content_types</id>
+        <label>Further content types</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Request content types this site takes beside those the Core Rule Set allows already - forms, multipart, XML, JSON and SOAP among them: text/plain, application/octet-stream or an API's own. They are added to its list, never put in its place. In Blocking, a request of a type neither lists is refused with 403.</help>
+    </field>
+    <field>
+        <id>site.body_limit</id>
+        <label>Request body limit (MiB)</label>
+        <type>text</type>
+        <hint>12.5</hint>
+        <help>The largest request body this site takes, uploaded files with it. Empty: 12.5 MiB. In Blocking, a larger one is refused with 413 before the rules read it.</help>
+    </field>
+    <field>
+        <id>site.body_nofiles</id>
+        <label>Request body limit without files (KiB)</label>
+        <type>text</type>
+        <hint>128</hint>
+        <help>The largest request body without files - a form, a JSON or an XML document - this site takes, no larger than the limit above. Empty: 128 KiB. In Blocking, a larger one is refused with 413.</help>
     </field>
     <field>
         <id>site.description</id>

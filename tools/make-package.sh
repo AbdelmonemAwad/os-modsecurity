@@ -278,6 +278,35 @@ if [ "${HASH}" = "unknown" ] && [ -f "${ROOT}/.git/HEAD" ]; then
 	fi
 fi
 
+# A tree with no checkout at all - `git archive` unpacked on the firewall, which is how a tree is
+# put there without git, or the tree an xgs-image-builder image or the self-update leaves - holds
+# the commit and its date in .source-commit, the stamp install/install.sh records the install
+# from: "<commit> <ISO 8601 date> [tag]", the date as git's %cI or GitHub's API write it. The
+# date is the commit's own, the one git log -1 --format=%ct gives, so a package built from the
+# stamp is the one built from a checkout of that commit. Without this such a tree's package said
+# "commit unknown" and a SHA256 nobody could make again (2026-11-30, the XGS 136).
+if [ "${HASH}" = "unknown" ] && [ ! -e "${ROOT}/.git" ] && [ -s "${ROOT}/.source-commit" ]; then
+	srev=; sdate=
+	read -r srev sdate _ < "${ROOT}/.source-commit" || :
+	case "${srev}" in
+	""|*[!0-9a-f]*)
+		echo "note: .source-commit does not start with a commit; the commit is recorded as unknown" ;;
+	*)
+		HASH=$(printf '%s' "${srev}" | cut -c 1-9)
+		if [ -z "${SOURCE_DATE_EPOCH}" ] && [ -n "${sdate}" ]; then
+			# date(1) reads the offset as +hhmm: +hh:mm and Z are written that way first
+			sdate=$(printf '%s' "${sdate}" | sed -e 's/Z$/+0000/' \
+			    -e 's/\([+-][0-9][0-9]\):\([0-9][0-9]\)$/\1\2/')
+			SOURCE_DATE_EPOCH=$(date -j -f '%Y-%m-%dT%H:%M:%S%z' "${sdate}" +%s 2> /dev/null) ||
+			    SOURCE_DATE_EPOCH=
+			case "${SOURCE_DATE_EPOCH}" in
+			""|*[!0-9]*) SOURCE_DATE_EPOCH= ;;
+			*) export SOURCE_DATE_EPOCH ;;
+			esac
+		fi ;;
+	esac
+fi
+
 # On a firewall this is what opnsense-version answers. The release workflow builds in a plain
 # FreeBSD virtual machine, which has no such program, and passes the answer in PRODUCT_ABI
 # instead - so a value already in the environment is kept. Without this the first release run
@@ -477,6 +506,21 @@ for word in PKGSCRIPT PKGDESCR; do
 done
 
 # ----------------------------------------------------------------------- build it
+#
+# pkg create gives every entry of the archive the time in SOURCE_DATE_EPOCH, but the file list
+# of the manifest it writes keeps each staged file's own mtime: the version marker's is the
+# moment it was written above, a checkout's files the time of the checkout. Two builds of one
+# commit differed in those numbers alone (2026-11-30, FreeBSD 15.1, pkg 2.8.4). So the staged
+# files take the commit's date too.
+if [ -n "${SOURCE_DATE_EPOCH}" ]; then
+	stamp=$(date -u -r "${SOURCE_DATE_EPOCH}" +%Y-%m-%dT%H:%M:%SZ 2> /dev/null) || stamp=
+	if [ -n "${stamp}" ]; then
+		find "${STAGE}" -type f -exec touch -d "${stamp}" {} +
+	else
+		echo "note: SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH} is not a time; the files keep their own"
+		unset SOURCE_DATE_EPOCH
+	fi
+fi
 pkg create -m "${META}" -p "${WORK}/plist" -r "${STAGE}" -o "${OUTDIR}"
 
 RESULT=${OUTDIR}/${PKGNAME}-${PLUGIN_VERSION}.pkg
@@ -502,7 +546,8 @@ if [ -n "${SOURCE_DATE_EPOCH}" ]; then
 else
 	echo "note: the commit date could not be read here, so every file in the archive"
 	echo "note: carries its own mtime and two builds of this commit will not have the"
-	echo "note: same SHA256. For a digest two people can compare, pass the date in:"
+	echo "note: same SHA256. For a digest two people can compare, build from a checkout"
+	echo "note: or from a tree with its .source-commit, or pass the date in:"
 	echo "note:   SOURCE_DATE_EPOCH=\$(git log -1 --format=%ct) sh tools/make-package.sh"
 fi
 echo
@@ -510,4 +555,10 @@ echo "read it before installing it:"
 echo "  pkg info -F '${RESULT}'"
 echo "  pkg info -lF '${RESULT}'"
 echo "install it with:"
+# pkg add takes the dependencies of a package file only from the file's own folder, never from a
+# repository: where one is not installed yet, it stops with "Missing dependency" and installs nothing
+# (OPNsense 26.7.9_1). So the packages it needs come first, from OPNsense's repository.
+if [ -n "${PLUGIN_DEPENDS}" ]; then
+	echo "  pkg install ${PLUGIN_DEPENDS}"
+fi
 echo "  pkg add '${RESULT}'"

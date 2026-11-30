@@ -9,11 +9,15 @@
 # changes nothing on the firewall but what it laid down: no rule, no table, no interface, the web GUI as
 # it was. Kept: the settings in config.xml, and OPNsense's packages apache24 and ap24-mod_security unless
 # install/install.sh installed them and no other package needs them - then they go too, as os-appcontrol's
-# ndpi does; the packages they brought with them stay (pkg autoremove takes away those nothing needs).
+# ndpi does, and with them those pkg brought along for them (apr, gdbm, yajl) where nothing else needs them
+# and no one installed them by name since.
 
 # which of the two packages install/install.sh installed, read before its folder goes
 OURS=
 [ -f /usr/local/share/os-modsecurity/packages-installed ] && OURS=$(cat /usr/local/share/os-modsecurity/packages-installed)
+# and what pkg brought with them then
+BROUGHT=
+[ -f /usr/local/share/os-modsecurity/packages-brought ] && BROUGHT=$(cat /usr/local/share/os-modsecurity/packages-brought)
 
 # Apache first, while the rc script that stops it is there
 /usr/local/etc/rc.d/modsecurity onestop > /dev/null 2>&1 || true
@@ -68,6 +72,25 @@ for p in ap24-mod_security apache24; do
         ;;
     *) KEPT="${KEPT} $p" ;;
     esac
+done
+# then what came with them, each once nothing needs it any more: a package pkg still holds as brought
+# along (automatic), never one installed by name since; again while one goes, as one can need another
+# (gdbm by apr)
+GONE=1
+while [ -n "${BROUGHT}" ] && [ "${GONE}" = 1 ]; do
+    GONE=0
+    LEFT=
+    for p in ${BROUGHT}; do
+        pkg info -e "$p" > /dev/null 2>&1 || continue
+        if AUTO=$(pkg query '%a' "$p" 2> /dev/null) && [ "${AUTO}" = 1 ] && \
+            NEEDS=$(pkg query '%rn' "$p" 2> /dev/null) && [ -z "${NEEDS}" ] && pkg delete -y "$p" > /dev/null 2>&1; then
+            echo "The package $p, which came with them, removed."
+            GONE=1
+        else
+            LEFT="${LEFT} $p"
+        fi
+    done
+    BROUGHT=${LEFT}
 done
 if [ -n "${KEPT}" ]; then
     echo "Web Application Firewall removed; its settings stay in config.xml, and these packages stay installed:${KEPT}"

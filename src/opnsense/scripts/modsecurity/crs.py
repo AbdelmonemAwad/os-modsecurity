@@ -9,8 +9,12 @@ how it is checked, and its install.
     crs.py status                        what is installed, as JSON
     crs.py check                         the release install would take, and whether it is signed;
                                          nothing downloaded but its manifest, nothing changed
-    crs.py install                       the newest signed release of the 4.25 line (Settings' Install)
+    crs.py install                       the newest signed release of the line Settings follows (its
+                                         Install)
     crs.py install-archive FILE SHA256   an archive given by hand, taken only with the SHA-256 given
+    crs.py auto                          cron.d's, each day: where Settings says to follow the line by
+                                         itself, the newest signed release of it installed as Install
+                                         would - never an older one - and what it found kept for the page
 
 WHERE IT COMES FROM (settled point 3a). The Core Rule Set publishes each release on GitHub with a PGP
 signature by its project's key, fingerprint 3600 6F0E 0BA1 6783 2158 8211 38EE ACA1 AB8A 6E72. No firewall
@@ -24,10 +28,21 @@ checked against), version; and crs.json.sig, crs.json's Ed25519 signature by the
 A release is taken only when crs.json's signature verifies with a key in release-keys/ - the keys
 self-update.py trusts - it names the fingerprint above, and the archive is the one signed.
 
-WHICH ONE (settled point 4b). The 4.25 line, which receives the Core Rule Set's security fixes as
-backports with fewer changes to its rules than the newest line, so fewer new false positives: the newest
-crs-4.25.<n> tag of this repository, as GitHub's git endpoint lists them (the list `git ls-remote` reads,
-not the API, so not its hourly allowance). Following the newest 4.x instead is the plan's next part.
+WHICH ONE (settled point 4b). The line Settings follows: the 4.25 line by default, which receives the Core
+Rule Set's security fixes as backports with fewer changes to its rules than the newest line, so fewer new
+false positives - the newest crs-4.25.<n> tag of this repository - or the newest release of 4, the newest
+crs-4.<m>.<n>; as GitHub's git endpoint lists them (the list `git ls-remote` reads, not the API, so not its
+hourly allowance). Install never takes a release older than the one installed of the same line: one put
+there by hand stays until its line has a newer one. Choosing the 4.25 line again after the newest one is
+the one way back, and Install takes it then.
+
+BY ITSELF (the plan's periodic download). Each day, while the plugin is on, a Core Rule Set is installed
+and Settings says to follow its line by itself (on by default), the newest signed release of the line is
+installed as Install installs it, then Apply takes it - and where Apache refuses the whole configuration
+with it, the version before is made current again, as after Install. A release that is not signed, or a
+list that cannot be read, changes nothing; what was found is kept for the page
+(/var/db/os-modsecurity/crs-auto.json), and tried again the next day. A Core Rule Set of another line than
+the one followed is never changed by itself: Settings' Install takes the line chosen.
 
 BY HAND. An archive the owner fetched and checked himself - with the Core Rule Set's own `gpg --verify`
 against the fingerprint above, on another machine - is taken with the SHA-256 he gives, from a shell
@@ -74,8 +89,9 @@ REFS = 'https://github.com/' + REPO + '.git/info/refs?service=git-upload-pack'
 KEYS = os.path.join(HERE, 'release-keys')
 OPENSSL = '/usr/bin/openssl'
 AGENT = {'User-Agent': NAME + '-crs'}
-# The line followed (settled point 4b), and the Core Rule Set project's key its releases are checked against.
-LINE = '4.25'
+# The line followed where Settings names none (settled point 4b), and the Core Rule Set project's key its
+# releases are checked against.
+LINE = common.CRS_LINE
 UPSTREAM_KEY = '36006F0E0BA167832158821138EEACA1AB8A6E72'
 MANIFEST = 'crs.json'
 MANIFEST_MAX = 64 << 10
@@ -197,11 +213,25 @@ def key(version):
     return tuple(int(x) for x in version.split('.'))
 
 
+def of_line(version, line=LINE):
+    """Whether a version is of the line: 4.25.2 of 4.25, and of 4; 4.30.0 of 4 alone."""
+    return bool(VERSION.match(version or '')) and version.startswith(line + '.')
+
+
 def newest(names, line=LINE):
     """The newest version of the line among the tags: '4.25.2' of crs-4.25.2; '' when there is none."""
-    want = re.compile(r'crs-(' + re.escape(line) + r'\.[0-9]{1,4})\Z')
-    versions = [m.group(1) for m in (want.match(n) for n in names) if m]
+    versions = [n[len('crs-'):] for n in names if n.startswith('crs-') and of_line(n[len('crs-'):], line)]
     return max(versions, key=key) if versions else ''
+
+
+def followed(root=None):
+    """The line Settings follows, and whether by itself: (line, auto, on); the default line, by itself, off
+    where config.xml cannot be read."""
+    try:
+        conf = common.general(root if root is not None else common.read_root())
+    except (OSError, ValueError):
+        return LINE, True, False
+    return conf['crs_line'], conf['crs_auto'], conf['enabled']
 
 
 def signature_key(data, signature):
@@ -401,7 +431,7 @@ def in_use():
     return set(re.findall(re.escape(common.CRS) + r'/(4\.[0-9]{1,3}\.[0-9]{1,4})/', text))
 
 
-def activate(version, rules, record, run=subprocess.run):
+def activate(version, rules, record, run=subprocess.run, line=LINE):
     """The unpacked version in crs/<version>.new made crs/<version>, tested, and pointed at by
     crs/current; the one before kept, and every one a configuration on disk names, any older one taken
     away. The record written; Unusable when Apache refuses it - then nothing in use changed."""
@@ -421,7 +451,7 @@ def activate(version, rules, record, run=subprocess.run):
         os.unlink(link)
     os.symlink(version, link)
     os.replace(link, os.path.join(common.CRS, 'current'))
-    record.update({'version': version, 'rules': rules, 'installed_at': int(time.time()), 'line': LINE,
+    record.update({'version': version, 'rules': rules, 'installed_at': int(time.time()), 'line': line,
                    'tested': passed is True, 'tested_said': said if passed is not True else '',
                    'previous': before if before != version else record.get('previous', '')})
     common.write_json(state_path(), record, 0o644)
@@ -500,16 +530,24 @@ def locked(work):
 
 
 def install(run=subprocess.run):
-    """The newest signed release of the line, installed unless it is what is installed."""
+    """The newest signed release of the line Settings follows, installed unless it is what is installed, or
+    older than the one installed of that line."""
+    line = followed()[0]
+
     def work():
         try:
             found = tags()
         except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as error:
             return refused('unlisted', "this repository's releases could not be listed: %s" % error, str(error))
-        version = newest(found)
+        version = newest(found, line)
         if not version:
-            return refused('none', 'no release of the Core Rule Set %s is published for this plugin yet' % LINE,
-                           line=LINE)
+            return refused('none', 'no release of the Core Rule Set %s is published for this plugin yet' % line,
+                           line=line)
+        before = installed()
+        if of_line(before.get('version'), line) and key(before['version']) > key(version):
+            return {'status': 'current', 'version': before['version'], 'newest': version,
+                    'message': 'the Core Rule Set %s installed is newer than %s, the newest release of its line'
+                    % (before['version'], version)}
         tag = 'crs-' + version
         try:
             manifest = signed_manifest(tag)
@@ -533,7 +571,7 @@ def install(run=subprocess.run):
                 record = {'source': 'release', 'tag': tag, 'sha256': manifest['sha256'], 'size': manifest['size'],
                           'signed_with': manifest['key'], 'date': str(manifest.get('date', '')),
                           'upstream_key': manifest['upstream_key']}
-                activate(staged, rules, record, run)
+                activate(staged, rules, record, run, line)
             except Unusable as reason:
                 shutil.rmtree(os.path.join(common.CRS, version + '.new'), ignore_errors=True)
                 return refusal(reason, tag=tag)
@@ -566,15 +604,16 @@ def install_archive(path, sha256, run=subprocess.run):
             return refused('mismatch', 'the archive is not the one given: SHA-256 %s, not %s' % (got[:16], want[:16]),
                            'SHA-256 %s / %s' % (got[:16], want[:16]))
         have = installed()
+        line = followed()[0]
         try:
             version, rules = stage(path)
-            if not version.startswith(LINE + '.'):
+            if not of_line(version, line):
                 shutil.rmtree(os.path.join(common.CRS, version + '.new'), ignore_errors=True)
                 return refused('line', 'the archive is the Core Rule Set %s, not of the %s line this plugin follows: '
-                               'Install would take that line back' % (version, LINE), version, line=LINE)
+                               'Install would take that line back' % (version, line), version, line=line)
             record = {'source': 'hand', 'tag': '', 'sha256': got, 'size': os.path.getsize(path), 'signed_with': '',
                       'date': '', 'upstream_key': ''}
-            activate(version, rules, record, run)
+            activate(version, rules, record, run, line)
         except Unusable as reason:
             for name in glob.glob(os.path.join(common.CRS, '*.new')):
                 shutil.rmtree(name, ignore_errors=True)
@@ -589,14 +628,15 @@ def install_archive(path, sha256, run=subprocess.run):
 def check():
     """The release install would take, whether its manifest is signed, and what is installed."""
     have = installed()
+    line = followed()[0]
     try:
-        version = newest(tags())
+        version = newest(tags(), line)
     except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as error:
         return refused('unlisted', "this repository's releases could not be listed: %s" % error, str(error),
                        installed=have.get('version', ''))
     if not version:
-        return dict(refused('none', 'no release of the Core Rule Set %s is published for this plugin yet' % LINE,
-                            line=LINE, installed=have.get('version', '')), status='none')
+        return dict(refused('none', 'no release of the Core Rule Set %s is published for this plugin yet' % line,
+                            line=line, installed=have.get('version', '')), status='none')
     try:
         manifest = signed_manifest('crs-' + version)
     except Unsigned as reason:
@@ -610,6 +650,39 @@ def check():
                                                               else '%s is installed') % version}
 
 
+def auto_path():
+    return common.STATE + '/crs-auto.json'
+
+
+def auto(run=subprocess.run):
+    """cron.d's, each day (BY ITSELF above): its answer, kept for the page with when it ran and the line it
+    followed. Nothing is asked of GitHub while the plugin is off, while Settings says not to follow the line
+    by itself, while no Core Rule Set is installed - Settings' Install takes the first - or while the one
+    installed is of another line."""
+    line, by_itself, on = followed()
+    have = installed()
+    if not on:
+        result = {'status': 'off', 'message': 'the Web Application Firewall is off: nothing checked'}
+    elif not by_itself:
+        result = {'status': 'manual', 'message': 'Settings does not follow the line by itself: nothing checked'}
+    elif not have:
+        result = {'status': 'notinstalled', 'message': "no Core Rule Set is installed: Settings' Install takes "
+                  'the first'}
+    elif not of_line(have.get('version'), line):
+        result = {'status': 'otherline', 'version': have.get('version'), 'message': 'the Core Rule Set %s is not of '
+                  "the %s line followed: Settings' Install takes that line" % (have.get('version'), line)}
+    else:
+        result = install(run)
+    result.update({'at': int(time.time()), 'line': line})
+    try:
+        os.makedirs(common.STATE, exist_ok=True)
+        common.write_json(auto_path(), {k: result.get(k) for k in ('at', 'line', 'status', 'code', 'detail', 'version',
+                                                                   'message') if k in result})
+    except OSError:
+        pass
+    return result
+
+
 def main(argv):
     command = argv[1] if len(argv) > 1 else 'status'
     if command == 'status':
@@ -620,8 +693,10 @@ def main(argv):
         print(json.dumps(install()))
     elif command == 'install-archive' and len(argv) == 4:
         print(json.dumps(install_archive(argv[2], argv[3])))
+    elif command == 'auto':
+        print(json.dumps(auto()))
     else:
-        print('usage: crs.py status | check | install | install-archive FILE SHA256', file=sys.stderr)
+        print('usage: crs.py status | check | install | install-archive FILE SHA256 | auto', file=sys.stderr)
     return 0
 
 

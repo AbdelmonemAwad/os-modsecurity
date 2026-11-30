@@ -49,6 +49,8 @@ if ! modsecurity_present; then
     done
     if [ -n "${WANT}" ]; then
         echo "Installing OPNsense's packages:${WANT}"
+        # what pkg brings with them (apr, gdbm, yajl), told by the packages there before and after
+        HAD=$(pkg query '%n' 2> /dev/null | sort || true)
         if ! pkg install -y ${WANT}; then
             echo "The packages${WANT} could not be installed from OPNsense's repository; the plugin was not installed."
             echo "Once the firewall reaches it (System: Firmware), install the plugin again."
@@ -60,6 +62,16 @@ if ! modsecurity_present; then
         OLD=$(cat "${MARK}" 2> /dev/null || true)
         NEW="${OLD}${WANT}"
         echo "${NEW# }" > "${MARK}"
+        # and those pkg brought with them, for the removal to take away where nothing else needs them by then
+        # (2026-11-22, the XGS 136: apr, gdbm and yajl stayed after a removal). Never one that was there before.
+        BROUGHT=/usr/local/share/os-modsecurity/packages-brought
+        WITH=$(pkg query '%n' 2> /dev/null | sort | while read -r n; do
+            case " ${WANT} " in *" $n "*) continue ;; esac
+            printf '%s\n' "${HAD}" | grep -qx -- "$n" || printf '%s ' "$n"
+        done)
+        OLDB=$(cat "${BROUGHT}" 2> /dev/null || true)
+        NEWB=$(echo ${OLDB} ${WITH})
+        echo "${NEWB}" > "${BROUGHT}"
         if ! modsecurity_present; then
             echo "Apache or ModSecurity is not there after the packages: /usr/local/sbin/httpd or mod_security2.so is missing."
             exit 1
@@ -103,6 +115,14 @@ service configd restart > /dev/null
 rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cache.json \
     /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
 find /var/lib/php/cache -maxdepth 1 -iname '*_views_opnsense_modsecurity_*' -delete 2> /dev/null || true
+
+# The settings in config.xml at the model's version, as the package's post-install does it: only this
+# model's. Without it the section stayed at version 0.0.0 until the next boot, where OPNsense's own
+# migrations saved config.xml - a revision nobody made (2026-11-30, the XGS 136). Once at the model's
+# version, nothing is saved here.
+if [ -x /usr/local/opnsense/mvc/script/run_migrations.php ]; then
+    /usr/local/opnsense/mvc/script/run_migrations.php OPNsense/ModSecurity || true
+fi
 
 # On, an Apply - the configuration written again by the code just copied, and Apache reloaded or started
 # with it; off, Apache stopped.

@@ -7,7 +7,13 @@
 # then, while it is on and Apache runs, each certificate Apache serves compared with System: Trust's - one
 # renewed there (os-acme-client renews them in place, and OPNsense tells no plugin) is written again and
 # Apache reloaded gracefully with it, nothing else of its configuration changed. Otherwise it lists two
-# directories, reads config.xml once and contacts no one. In /usr/local/etc/cron.d, as the family's other
-# plugins: OPNsense writes its own crontab again from its own jobs.
+# directories, reads config.xml once and contacts no one.
+#
+# Half an hour later (crs.py auto): while it is on, a Core Rule Set is installed and Settings follows its line
+# by itself (on by default), the newest signed release of that line is installed and applied as Settings'
+# Install does - never an older one, and nothing unsigned. That asks GitHub for this repository's list of
+# releases once; nothing else is asked of anyone. In /usr/local/etc/cron.d, as the family's other plugins:
+# OPNsense writes its own crontab again from its own jobs.
 
 17 4 * * * root /usr/local/opnsense/scripts/modsecurity/setup.py daily > /dev/null 2>&1
+47 4 * * * root /usr/local/opnsense/scripts/modsecurity/crs.py auto > /dev/null 2>&1

@@ -27,4 +27,16 @@
         <type>text</type>
         <help>The port of the sites with a certificate: 443 by default. Empty: no HTTPS. The web GUI listens on 443 of every interface until it is moved, as for the HTTP port.</help>
     </field>
+    <field>
+        <id>modsecurity.general.crs_line</id>
+        <label>Core Rule Set line</label>
+        <type>dropdown</type>
+        <help>The releases of the OWASP Core Rule Set that Install takes, and that are followed each day. The 4.25 line receives the Core Rule Set's security fixes with fewer changes to its rules than its newest releases, so fewer new false positives: the default. The newest release of 4 has every new rule as soon as it is released. Back to the 4.25 line from a newer one: Install takes it.</help>
+    </field>
+    <field>
+        <id>modsecurity.general.crs_auto</id>
+        <label>Follow the line by itself</label>
+        <type>checkbox</type>
+        <help>Each day, while the Web Application Firewall is on, the newest signed release of the line is installed and applied, as Install does: never an older one, and nothing unsigned. A configuration Apache refuses with it is not used, and the release before stays. Off: only Install takes a new one.</help>
+    </field>
 </form>

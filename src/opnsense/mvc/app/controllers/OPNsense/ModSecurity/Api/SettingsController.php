@@ -12,13 +12,17 @@ use OPNsense\Base\UserException;
 use OPNsense\Core\Config;
 
 /**
- * Settings' get and set, and the Sites tab's rows - OPNsense's own; the model's checks run at each save, the
- * grid's switch among them.
+ * Settings' get and set, and the rows of the Sites and the Exclusions tabs - OPNsense's own; the model's checks
+ * run at each save, the grids' switches among them.
  */
 class SettingsController extends ApiMutableModelControllerBase
 {
     protected static $internalModelName = 'modsecurity';
     protected static $internalModelClass = '\OPNsense\ModSecurity\ModSecurity';
+    /* OPNsense's delBase() asks checkAndThrowSafeDelete() only where this is on: a site an exclusion names is then
+       refused, with the exclusion's name, until the exclusion is deleted (2026-11-22, the second XGS 3300: off, a
+       site three exclusions named was deleted, and the exclusions were left naming no site) */
+    protected static $internalModelUseSafeDelete = true;
 
     public function searchSitesAction()
     {
@@ -44,9 +48,56 @@ class SettingsController extends ApiMutableModelControllerBase
         return $this->setBase('site', 'sites.site', $uuid);
     }
 
+    /* delBase() refuses a site an exclusion names (its checkAndThrowSafeDelete(), $internalModelUseSafeDelete above),
+       with the exclusion's name */
     public function delSiteAction($uuid)
     {
         return $this->delBase('sites.site', $uuid);
+    }
+
+    public function searchExclusionsAction()
+    {
+        return $this->searchBase(
+            'exclusions.exclusion',
+            ['enabled', 'description', 'site', 'rules', 'path', 'target_type', 'target'],
+            'site'
+        );
+    }
+
+    public function getExclusionAction($uuid = null)
+    {
+        return $this->getBase('exclusion', 'exclusions.exclusion', $uuid);
+    }
+
+    public function addExclusionAction()
+    {
+        return $this->addBase('exclusion', 'exclusions.exclusion');
+    }
+
+    public function setExclusionAction($uuid)
+    {
+        return $this->setBase('exclusion', 'exclusions.exclusion', $uuid);
+    }
+
+    public function delExclusionAction($uuid)
+    {
+        return $this->delBase('exclusions.exclusion', $uuid);
+    }
+
+    /**
+     * The Exclusions grid's switch: turning one on is checked first as a Save of it is, as for a site.
+     */
+    public function toggleExclusionAction($uuid, $enabled = null)
+    {
+        if ($this->request->isPost()) {
+            Config::getInstance()->lock();
+            $refused = $this->refusedOn((string)$uuid, $enabled, 'exclusions.exclusion');
+            if ($refused !== '') {
+                Config::getInstance()->unlock();
+                throw new UserException($refused, gettext('This exclusion cannot be enabled'));
+            }
+        }
+        return $this->toggleBase('exclusions.exclusion', $uuid, $enabled);
     }
 
     /**
@@ -71,15 +122,16 @@ class SettingsController extends ApiMutableModelControllerBase
     }
 
     /**
-     * What the model says against the sites of $uuids this switch turns on, as one text; '' for nothing. Each
-     * is set on, the model checked, and each set back: toggleBase() makes the change itself.
+     * What the model says against the items of $path - the sites, or the exclusions - of $uuids this switch
+     * turns on, as one text; '' for nothing. Each is set on, the model checked, and each set back: toggleBase()
+     * makes the change itself.
      */
-    private function refusedOn($uuids, $enabled)
+    private function refusedOn($uuids, $enabled, $path = 'sites.site')
     {
         $model = $this->getModel();
         $turned = [];
         foreach (array_filter(explode(',', $uuids), 'strlen') as $uuid) {
-            $node = $model->getNodeByReference('sites.site.' . $uuid);
+            $node = $model->getNodeByReference($path . '.' . $uuid);
             if ($node === null || (string)$node->enabled === '1') {
                 continue;
             }
@@ -94,13 +146,13 @@ class SettingsController extends ApiMutableModelControllerBase
         $said = [];
         foreach ($model->performValidation() as $message) {
             foreach (array_keys($turned) as $uuid) {
-                if (strpos($message->getField(), 'sites.site.' . $uuid . '.') === 0) {
+                if (strpos($message->getField(), $path . '.' . $uuid . '.') === 0) {
                     $said[] = $message->getMessage();
                 }
             }
         }
         foreach ($turned as $uuid => $was) {
-            $model->getNodeByReference('sites.site.' . $uuid)->enabled = $was;
+            $model->getNodeByReference($path . '.' . $uuid)->enabled = $was;
         }
         return implode(' ', array_values(array_unique($said)));
     }

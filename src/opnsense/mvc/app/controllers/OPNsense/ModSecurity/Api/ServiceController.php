@@ -50,9 +50,63 @@ class ServiceController extends ApiControllerBase
         return $result;
     }
 
+    /* a value of a script's row as the grid takes it: a string, or none where it is no scalar */
+    private function plain($value)
+    {
+        return is_scalar($value) ? (string)$value : '';
+    }
+
+    private function number($value)
+    {
+        return is_int($value) ? $value : null;
+    }
+
     /**
-     * Settings' Install: the newest signed release of the Core Rule Set's 4.25 line (scripts/modsecurity/crs.py),
-     * then Apply where the plugin is on.
+     * The Incidents tab's grid: what the rules found, newest first, from the audit log (incidents.py) - each
+     * value a plain string or number, the rules as one line of ids and one of their messages, searched and
+     * paged as OPNsense's own grids of a script's answer are.
+     */
+    public function searchIncidentsAction()
+    {
+        $rows = [];
+        foreach ((($this->json('incidents') ?? [])['rows'] ?? []) as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $ids = [];
+            $said = [];
+            foreach ((array)($row['rules'] ?? []) as $rule) {
+                if (is_array($rule) && is_int($rule['id'] ?? null)) {
+                    $ids[] = (string)(int)$rule['id'];
+                    $said[] = (int)$rule['id'] . ' ' . $this->plain($rule['msg'] ?? '');
+                }
+            }
+            $rows[] = [
+                'id' => $this->plain($row['id'] ?? ''),
+                'time' => $this->number($row['time'] ?? null),
+                'site' => $this->plain($row['site'] ?? ''),
+                'site_name' => $this->plain($row['site_name'] ?? ''),
+                'host' => $this->plain($row['host'] ?? ''),
+                'client' => $this->plain($row['client'] ?? ''),
+                'method' => $this->plain($row['method'] ?? ''),
+                'path' => $this->plain($row['path'] ?? ''),
+                'status' => $this->number($row['status'] ?? null),
+                'action' => $this->plain($row['action'] ?? ''),
+                'score' => $this->number($row['score'] ?? null),
+                'rules' => implode(', ', $ids),
+                'messages' => implode('; ', $said),
+                'exclude_path' => $this->plain($row['exclude_path'] ?? ''),
+                'target_type' => $this->plain($row['target_type'] ?? ''),
+                'target' => $this->plain($row['target'] ?? ''),
+            ];
+        }
+        return $this->searchRecordsetBase($rows, ['site_name', 'host', 'client', 'method', 'path', 'status', 'action',
+            'rules', 'messages']);
+    }
+
+    /**
+     * Settings' Install: the newest signed release of the Core Rule Set's line Settings follows
+     * (scripts/modsecurity/crs.py), then Apply where the plugin is on.
      */
     public function crsinstallAction()
     {

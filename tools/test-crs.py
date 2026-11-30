@@ -12,7 +12,10 @@ may hold (its one top directory, files and directories, enough rule files); the 
 setup copied, Apache's test, crs/current pointed at it, the one before kept and each one a configuration on
 disk names, an older one taken away - and
 nothing in use changed when any of it fails; an archive given by hand, taken only with its SHA-256; Apply
-after an install where the plugin is on; one install or Apply at a time; and what check says.
+after an install where the plugin is on; one install or Apply at a time; what check says; the newest release
+of 4 where Settings follows it, an older release never taken in a line, and the way back to the 4.25 line;
+and the daily follow of the line - nothing asked while off, not by itself, with nothing installed or one of
+another line, the newest signed release installed and applied, what it found kept for the page.
 
     python3 tools/test-crs.py"""
 import hashlib
@@ -179,6 +182,12 @@ check('the newest of the 4.25 line, by number, not by text', crs.newest(['crs-4.
                                                                        'crs-4.30.0', 'crs-3.3.9', 'v1.0.0', 'crs-4.25']),
       '4.25.10')
 check('none of the line: none', crs.newest(['crs-4.30.0', 'v1.0.0']), '')
+check('the newest of 4: of every line of 4, by number', crs.newest(['crs-4.25.10', 'crs-4.30.0', 'crs-4.9.1', 'crs-5.0.0',
+                                                                    'crs-3.3.9'], '4'), '4.30.0')
+check('a version of a line: 4.25.2 of 4.25 and of 4, 4.250.1 of neither 4.25 nor 4.2, 4.30.0 of 4 alone', [
+    crs.of_line('4.25.2', '4.25'), crs.of_line('4.25.2', '4'), crs.of_line('4.250.1', '4.25'), crs.of_line('4.25.2', '4.2'),
+    crs.of_line('4.30.0', '4.25'), crs.of_line('4.30.0', '4'), crs.of_line('', '4')],
+    [True, True, False, False, False, True, False])
 publish('4.25.1')
 publish('4.25.2')
 publish('4.30.0')
@@ -428,6 +437,80 @@ check('check: the newest not signed with a key held - said', crs.check()['status
 unpublish()
 check('check: no release of the line', [crs.check()['status'], crs.check()['code']], ['none', 'none'])
 check('status: what is installed', crs.installed()['version'], '4.25.9')
+
+# --- the line followed, and by itself ------------------------------------------------------------------------
+
+
+def settings(enabled='1', line=None, auto=None):
+    extra = ('<crs_line>%s</crs_line>' % line if line is not None else '') + \
+        ('<crs_auto>%s</crs_auto>' % auto if auto is not None else '')
+    with open(common.CONFIG, 'w') as handle:
+        handle.write('<opnsense><OPNsense><ModSecurity><general><enabled>%s</enabled>%s</general></ModSecurity></OPNsense>'
+                     '</opnsense>' % (enabled, extra))
+
+
+settings(line='4')
+publish('4.25.13')
+publish('4.30.0')
+got = crs.install()
+check('the newest release of 4 followed: Install takes 4.30.0, its record says the line', [got['status'], current(),
+                                                                                         crs.installed()['line']],
+      ['installed', '4.30.0', '4'])
+settings(line='4.25')
+got = crs.install()
+check('back to the 4.25 line: Install takes its newest, though older than the one installed of another line',
+      [got['status'], current(), crs.installed()['line']], ['installed', '4.25.13', '4.25'])
+unpublish()
+publish('4.25.12')
+got = crs.install()
+check('never an older release of the same line: 4.25.13 stays where the newest published is 4.25.12',
+      [got['status'], got['version'], got['newest'], current()], ['current', '4.25.13', '4.25.12', '4.25.13'])
+here = os.path.join(TOP, 'coreruleset-4.31.0-minimal.tar.gz')
+with open(here, 'wb') as handle:
+    handle.write(archive('4.31.0'))
+settings(line='4')
+got = crs.install_archive(here, crs.sha256_of(here))
+check('by hand, the newest of 4 followed: any release of 4 taken', [got['status'], current()], ['installed', '4.31.0'])
+settings(line='4.25')
+
+applied.clear()
+unpublish()
+publish('4.25.14')
+for name, config_args, status in (('the plugin off', {'enabled': '0'}, 'off'),
+                                  ('the line not followed by itself', {'auto': '0'}, 'manual')):
+    settings(**config_args)
+    got = crs.auto()
+    check('by itself, %s: nothing asked, nothing changed, kept for the page' % name,
+          [got['status'], current(), common.read_json(crs.auto_path())['status']], [status, '4.31.0', status])
+settings()
+got = crs.auto()
+check('by itself, a Core Rule Set of another line installed: not changed, said', [got['status'], got['version'], current()],
+      ['otherline', '4.31.0', '4.31.0'])
+settings(line='4')
+unpublish()
+publish('4.31.1')
+got = crs.auto()
+kept = common.read_json(crs.auto_path())
+check('by itself, the line followed: its newest signed release installed and applied, what it did kept with when and '
+      'the line', [got['status'], current(), len(applied), kept['status'], kept['version'], kept['line'], kept['at'] > 0],
+      ['installed', '4.31.1', 1, 'installed', '4.31.1', '4', True])
+got = crs.auto()
+check('by itself again: the newest installed already, nothing done', [got['status'], len(applied)], ['current', 1])
+publish('4.31.2', key='other')
+got = crs.auto()
+check('by itself, the newest not signed with a key held: nothing installed, its code kept for the page',
+      [got['status'], got['code'], current(), common.read_json(crs.auto_path())['code']],
+      ['failed', 'badsig', '4.31.1', 'badsig'])
+shutil.rmtree(common.CRS)
+got = crs.auto()
+check('by itself, nothing installed: Settings\' Install takes the first, nothing asked', [got['status'], current()],
+      ['notinstalled', None])
+with open(common.CONFIG, 'w') as handle:
+    handle.write('<opnsense>')
+check('config.xml not read: the plugin taken as off', crs.auto()['status'], 'off')
+cron = open(os.path.join(ROOT, 'src/etc/cron.d/modsecurity')).read()
+check('cron.d runs it each day', '47 4 * * * root /usr/local/opnsense/scripts/modsecurity/crs.py auto > /dev/null 2>&1'
+      in cron.splitlines(), True)
 
 shutil.rmtree(TOP, ignore_errors=True)
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)

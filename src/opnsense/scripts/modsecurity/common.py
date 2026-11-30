@@ -68,12 +68,49 @@ INTERNAL = re.compile(r'^(oxips|oxmgmt|mvmgmt)[0-9]+$')
 # The ports where the model has no value yet: a site's own ports, as OPNsense's other proxies take them.
 HTTP_PORT = 80
 HTTPS_PORT = 443
+# The Core Rule Set's lines a firewall may follow (the model's crs_line, settled point 4b): the 4.25 line,
+# which receives its security fixes as backports with fewer changes to its rules, for a new firewall; or the
+# newest release of 4.
+CRS_LINE = '4.25'
+CRS_LINES = ('4.25', '4')
 # The paranoia levels the Core Rule Set has (settled point 6), and each site's first one.
 PARANOIA = (1, 2, 3, 4)
 # Detection only for a new site (settled point 5): its requests are inspected and logged, and passed.
 MODES = {'detection': 'DetectionOnly', 'blocking': 'On'}
 # A site is a few host names: Apache's ServerName and its aliases.
 NAMES_MAX = 32
+
+# The methods a site may be given (the model's site.methods), and those the Core Rule Set allows where none is
+# set (its rule 901160, tx.allowed_methods): a site of these four needs no rule of its own for them. WebDAV's
+# among them, for a backend that serves it.
+METHODS = ('GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE', 'PROPFIND', 'PROPPATCH', 'MKCOL', 'COPY',
+           'MOVE', 'LOCK', 'UNLOCK', 'REPORT')
+CRS_METHODS = ('GET', 'HEAD', 'POST', 'OPTIONS')
+# The request content types the Core Rule Set 4 allows where none is set (its rule 901162,
+# tx.allowed_request_content_type): a site's further ones are added to these, never put in their place.
+CRS_CONTENT_TYPES = ('application/x-www-form-urlencoded', 'multipart/form-data', 'multipart/related', 'text/xml',
+                     'application/xml', 'application/soap+xml', 'application/json', 'application/cloudevents+json',
+                     'application/cloudevents-batch+json')
+CONTENT_TYPE = re.compile(r'[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\Z')
+CONTENT_TYPES_MAX = 32
+# A site's own request body limits (ModSecurity's SecRequestBodyLimit and SecRequestBodyNoFilesLimit in its
+# virtual hosts): with files in MiB, without in KiB. Empty: modsecurity.conf's, 12.5 MiB and 128 KiB.
+BODY_DEFAULT = 13107200
+BODY_NOFILES_DEFAULT = 131072
+BODY_MAX_MIB = 1024
+BODY_NOFILES_MAX_KIB = 1048576
+
+# The exclusions (the model's exclusions.exclusion): rule ids or ranges of them, each taken away from a site's
+# requests - all of them, or only those under a path, or only for one parameter, cookie or header of them.
+# Never the Core Rule Set's own start, its anomaly scores' evaluation and its reports - taking one away would
+# turn a site's Blocking off whatever its findings - nor this plugin's own rules.
+RULE_ID = re.compile(r'([0-9]{1,7})(?:-([0-9]{1,7}))?\Z')
+PROTECTED = ((901000, 901999), (949000, 949999), (959000, 959999), (980000, 980999), (18000, 19999))
+RULES_MAX = 50
+PATH = re.compile(r'/[A-Za-z0-9._~%/-]{0,255}\Z')
+TARGET = re.compile(r'[A-Za-z0-9_.\[\]-]{1,128}\Z')
+# The collections a target is of, as ModSecurity names them.
+TARGETS = {'args': 'ARGS', 'cookie': 'REQUEST_COOKIES', 'header': 'REQUEST_HEADERS'}
 
 LABEL = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
 NAME = re.compile(r'(?:\*\.)?(?:' + LABEL + r'\.)*' + LABEL + r'\Z')
@@ -200,10 +237,14 @@ def backend(raw):
 
 
 def general(root):
-    """The plugin's own settings: {'read', 'enabled', 'interfaces', 'http_port', 'https_port'}. With
-    no plugin settings in config.xml yet: off, every address, ports 80 and 443."""
+    """The plugin's own settings: {'read', 'enabled', 'interfaces', 'http_port', 'https_port', 'crs_line',
+    'crs_auto'}. With no plugin settings in config.xml yet: off, every address, ports 80 and 443, the Core Rule
+    Set's 4.25 line followed by itself."""
     node = root.find('OPNsense/ModSecurity/general') if root is not None else None
+    line = text(node, 'crs_line', CRS_LINE)
     return {
+        'crs_line': line if line in CRS_LINES else CRS_LINE,
+        'crs_auto': text(node, 'crs_auto', '1') == '1',
         'read': root is not None,
         'enabled': text(node, 'enabled', '0') == '1',
         'interfaces': [k for k in (x.strip() for x in text(node, 'interfaces').split(',')) if k],
@@ -212,10 +253,69 @@ def general(root):
     }
 
 
+def bounded(node, tag, most):
+    """A number from 1 to most from the model, or None where it is empty, absent or none."""
+    value = text(node, tag)
+    if not re.fullmatch(r'[0-9]{1,7}', value) or not 1 <= int(value) <= most:
+        return None
+    return int(value)
+
+
+def methods(raw):
+    """A site's methods as the model keeps them - a comma-separated list - those the model has, in METHODS'
+    order; the Core Rule Set's four where none is."""
+    given = {m.strip().upper() for m in (raw or '').split(',')}
+    found = [m for m in METHODS if m in given]
+    return found or list(CRS_METHODS)
+
+
+def content_types(raw):
+    """A site's further request content types, lower case, each once, those the Core Rule Set allows
+    already left out; None where one is not a content type."""
+    out = []
+    for item in (raw or '').split(','):
+        item = item.strip().lower()
+        if not item:
+            continue
+        if not CONTENT_TYPE.match(item):
+            return None
+        if item not in out and item not in CRS_CONTENT_TYPES:
+            out.append(item)
+    return out
+
+
+def protected(first, last):
+    """Whether ids first to last meet a rule never to be taken away (PROTECTED)."""
+    return any(first <= high and low <= last for low, high in PROTECTED)
+
+
+def rule_ids(raw):
+    """[(first, last)] of an exclusion's rule ids - a comma-separated list of ids and ranges, 942100 or
+    942100-942999 - each once, in their order; None where one is no id, a range runs backwards, one meets
+    PROTECTED, there is none or there are more than RULES_MAX."""
+    out = []
+    for item in (raw or '').split(','):
+        item = item.strip()
+        if not item:
+            continue
+        found = RULE_ID.match(item)
+        if not found:
+            return None
+        first = int(found.group(1))
+        last = int(found.group(2)) if found.group(2) else first
+        if first < 1 or last < first or protected(first, last):
+            return None
+        if (first, last) not in out:
+            out.append((first, last))
+    return out if 0 < len(out) <= RULES_MAX else None
+
+
 def sites(root):
     """Each site of the Sites tab in config.xml's order, as it is written there: {'uuid', 'enabled',
-    'description', 'names', 'backend' (the text), 'certificate', 'mode', 'paranoia', 'verify'}. A mode
-    or a paranoia level the model does not have is taken as its first one: detection only, level 1."""
+    'description', 'names', 'backend' (the text), 'certificate', 'mode', 'paranoia', 'verify', 'methods',
+    'content_types' (the further ones; None where one is not a content type), 'body_limit' (MiB) and
+    'body_nofiles' (KiB), None for modsecurity.conf's}. A mode or a paranoia level the model does not have is
+    taken as its first one: detection only, level 1."""
     out = []
     parent = root.find('OPNsense/ModSecurity/sites') if root is not None else None
     for node in (parent.findall('site') if parent is not None else []):
@@ -231,8 +331,76 @@ def sites(root):
             'mode': mode if mode in MODES else 'detection',
             'paranoia': int(level) if level in ('1', '2', '3', '4') else 1,
             'verify': text(node, 'verify', '1') != '0',
+            'methods': methods(text(node, 'methods', ','.join(CRS_METHODS))),
+            'content_types': content_types(text(node, 'content_types')),
+            'body_limit': bounded(node, 'body_limit', BODY_MAX_MIB),
+            'body_nofiles': bounded(node, 'body_nofiles', BODY_NOFILES_MAX_KIB),
         })
     return out
+
+
+def body_limits(site):
+    """(with files, without) in bytes: a site's own, or modsecurity.conf's."""
+    files = site['body_limit'] * 1048576 if site.get('body_limit') else BODY_DEFAULT
+    nofiles = site['body_nofiles'] * 1024 if site.get('body_nofiles') else BODY_NOFILES_DEFAULT
+    return files, nofiles
+
+
+def exclusions(root):
+    """Each exclusion of the Exclusions tab in config.xml's order: {'uuid', 'enabled', 'description', 'site'
+    (its site's uuid), 'rules' (the text), 'path', 'target_type', 'target'}."""
+    out = []
+    parent = root.find('OPNsense/ModSecurity/exclusions') if root is not None else None
+    for node in (parent.findall('exclusion') if parent is not None else []):
+        kind = text(node, 'target_type', 'args')
+        out.append({
+            'uuid': node.get('uuid', ''),
+            'enabled': text(node, 'enabled', '1') == '1',
+            'description': text(node, 'description'),
+            'site': text(node, 'site'),
+            'rules': text(node, 'rules'),
+            'path': text(node, 'path'),
+            'target_type': kind if kind in TARGETS else 'args',
+            'target': text(node, 'target'),
+        })
+    return out
+
+
+def check_exclusions(usable, entries, sites=()):
+    """The exclusions Apache is given and those it is not: (usable, skipped). Each usable one gains 'ids'
+    (rule_ids()) and 'names' (its site's). Disabled ones are in neither; each skipped one is named with a
+    reason: site (its site disabled or not published, named by sites, the Sites tab's), rules (no id, a range
+    backwards, more than RULES_MAX, or one of PROTECTED), path (no path from /), target (no name of a
+    parameter, a cookie or a header), range (a range with a target: ModSecurity takes a target off one rule
+    at a time)."""
+    published = {s['uuid']: s for s in usable}
+    known = {s['uuid']: s for s in sites}
+    good, skipped = [], []
+    for item in entries:
+        if not item['enabled']:
+            continue
+        if item['site'] not in published:
+            # enabled and saved, yet its site gives Apache nothing to exclude it from: said, not dropped unseen
+            skipped.append({'uuid': item['uuid'], 'description': item['description'],
+                            'names': known[item['site']]['names'] if item['site'] in known else [],
+                            'reason': 'site'})
+            continue
+        reason = ''
+        ids = rule_ids(item['rules'])
+        if ids is None:
+            reason = 'rules'
+        elif item['path'] and not PATH.match(item['path']):
+            reason = 'path'
+        elif item['target'] and not TARGET.match(item['target']):
+            reason = 'target'
+        elif item['target'] and any(first != last for first, last in ids):
+            reason = 'range'
+        if reason:
+            skipped.append({'uuid': item['uuid'], 'description': item['description'],
+                            'names': published[item['site']]['names'], 'reason': reason})
+            continue
+        good.append(dict(item, ids=ids, names=published[item['site']]['names']))
+    return good, skipped
 
 
 def assigned(root):
@@ -327,7 +495,9 @@ def check_sites(conf, entries, root=None):
     'parsed' (its backend) and 'tls' (has a certificate); each skipped one is named with a reason: its
     names (none a host name), duplicate (a name another site has), covered (a name another site's
     wildcard takes), backend, certificate (not in System: Trust, or without its private key), nohttps
-    (a certificate, and Settings has no HTTPS port), nohttp (none, and no HTTP port). Disabled sites
+    (a certificate, and Settings has no HTTPS port), nohttp (none, and no HTTP port), types (a further
+    content type that is none, or more than CONTENT_TYPES_MAX), body (a limit without files above the one with
+    them). Disabled sites
     are in neither. Earlier sites keep their names: the one that comes later is left out."""
     usable, skipped, taken = [], [], {}
 
@@ -363,6 +533,13 @@ def check_sites(conf, entries, root=None):
             continue
         if not tls and not conf['http_port']:
             skip(site, 'nohttp')
+            continue
+        if site.get('content_types', []) is None or len(site.get('content_types') or []) > CONTENT_TYPES_MAX:
+            skip(site, 'types')
+            continue
+        files, nofiles = body_limits(site)
+        if nofiles > files:
+            skip(site, 'body')
             continue
         for n in good:
             taken[n] = site['uuid']

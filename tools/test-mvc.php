@@ -16,7 +16,8 @@
  * Rule Set's install POST only, each the configd action it names and then the status the page draws; the
  * Sites tab's rows on the model's sites.site, its search by the grid's columns; the grid's switch turning a
  * site on only past the model's checks, as a Save of it - refused with the model's words - and turning one off
- * always; Settings on the plugin's own
+ * always; the Exclusions tab's rows and its switch the same way; the Incidents tab's rows from the incidents
+ * script, each a plain value, searched as OPNsense's own grids of a script's answer; Settings on the plugin's own
  * model; the page's forms and view; the service System: Services lists while on and not while off; the start
  * at boot an Apply while on and nothing while off; a new address an Apply only on a Listen interface chosen;
  * and every configd action any of them asks for in the plugin's actions file.
@@ -154,8 +155,10 @@ namespace OPNsense\Base {
     {
         public static $givenGeneral = [];
         public static $givenSites = [];
+        public static $givenExclusions = [];
         public $general;
         public $sites;
+        public $exclusions;
 
         public function __construct()
         {
@@ -165,15 +168,22 @@ namespace OPNsense\Base {
                 $rows->rows[$uuid] = new Node($values);
             }
             $this->sites = (object)['site' => $rows];
+            $rows = new Rows();
+            foreach (self::$givenExclusions as $uuid => $values) {
+                $rows->rows[$uuid] = new Node($values);
+            }
+            $this->exclusions = (object)['exclusion' => $rows];
         }
 
         public function getNodeByReference($reference)
         {
-            if ($reference === 'sites.site') {
-                return $this->sites->site;
-            }
-            if (strpos($reference, 'sites.site.') === 0) {
-                return $this->sites->site->rows[substr($reference, strlen('sites.site.'))] ?? null;
+            foreach (['sites.site' => $this->sites->site, 'exclusions.exclusion' => $this->exclusions->exclusion] as $path => $rows) {
+                if ($reference === $path) {
+                    return $rows;
+                }
+                if (strpos($reference, $path . '.') === 0) {
+                    return $rows->rows[substr($reference, strlen($path) + 1)] ?? null;
+                }
             }
             return null;
         }
@@ -197,10 +207,18 @@ namespace OPNsense\Base {
     class ApiControllerBase
     {
         public $request;
+        public $searched = null;
 
         public function __construct()
         {
             $this->request = new Request();
+        }
+
+        /* OPNsense's own searches, sorts and pages the records given: here, what it was given */
+        protected function searchRecordsetBase($records, $fields = null, $defaultSort = null)
+        {
+            $this->searched = [$fields, $defaultSort];
+            return ['rows' => $records, 'total' => count($records)];
         }
     }
 
@@ -233,6 +251,14 @@ namespace OPNsense\Base {
         public function names()
         {
             return [static::$internalModelName, static::$internalModelClass];
+        }
+
+        /* OPNsense 26.7's own default: delBase() checks an item in use only where a controller turns this on */
+        protected static $internalModelUseSafeDelete = false;
+
+        public function safeDelete()
+        {
+            return static::$internalModelUseSafeDelete;
         }
 
         public function searchBase($path, $fields = null, $sort = null)
@@ -312,6 +338,7 @@ namespace OPNsense\Base {
                 public $picked;
                 public $generalForm;
                 public $formDialogSite;
+                public $formDialogExclusion;
 
                 public function pick($name)
                 {
@@ -405,6 +432,7 @@ namespace {
     require $mvc . '/IndexController.php';
     require $root . '/src/opnsense/mvc/app/library/OPNsense/ModSecurity/Site.php';
     require $root . '/src/opnsense/mvc/app/library/OPNsense/ModSecurity/WebGui.php';
+    require $root . '/src/opnsense/mvc/app/library/OPNsense/ModSecurity/Exclusion.php';
     require $root . '/src/opnsense/mvc/app/models/OPNsense/ModSecurity/ModSecurity.php';
     require $root . '/src/etc/inc/plugins.inc.d/modsecurity.inc';
 
@@ -481,6 +509,14 @@ namespace {
     check($settings->getSiteAction('u1') === ['get', 'site', 'sites.site', 'u1'] && $settings->addSiteAction() === ['add', 'site', 'sites.site'] &&
           $settings->setSiteAction('u1') === ['set', 'site', 'sites.site', 'u1'] && $settings->delSiteAction('u1') === ['del', 'sites.site', 'u1'],
           'Sites: get, add, set and delete on sites.site');
+    check($settings->safeDelete() === true, 'Sites: a site an exclusion names refused at its delete: the check of an item in use on');
+    check($settings->searchExclusionsAction() === ['search', 'exclusions.exclusion', ['enabled', 'description', 'site', 'rules', 'path',
+          'target_type', 'target'], 'site'], 'Exclusions: searched by the grid\'s columns, sorted by site');
+    check($settings->getExclusionAction('x1') === ['get', 'exclusion', 'exclusions.exclusion', 'x1'] &&
+          $settings->addExclusionAction() === ['add', 'exclusion', 'exclusions.exclusion'] &&
+          $settings->setExclusionAction('x1') === ['set', 'exclusion', 'exclusions.exclusion', 'x1'] &&
+          $settings->delExclusionAction('x1') === ['del', 'exclusions.exclusion', 'x1'],
+          'Exclusions: get, add, set and delete on exclusions.exclusion');
 
     /* the grid's switch: on only past the model's checks, off always */
     $published = ['enabled' => '1', 'hostnames' => 'www.example.com', 'backend' => 'http://192.0.2.10:8088', 'certificate' => '',
@@ -533,11 +569,62 @@ namespace {
     $settings->request->post = false;
     check(switched($settings, 's1') === ['result' => 'failed'] && $settings->saved === 0, 'the switch by a GET: nothing');
 
+    /* the Exclusions grid's switch: on only past the model's checks, off always */
+    function excluded($exclusions, $uuid, $enabled = null)
+    {
+        \OPNsense\Base\BaseModel::$givenExclusions = $exclusions;
+        $settings = grid(['s2' => $GLOBALS['published']]);
+        try {
+            $got = $settings->toggleExclusionAction($uuid, $enabled);
+        } catch (\OPNsense\Base\UserException $refused) {
+            $got = ['refused' => $refused->getMessage(), 'title' => $refused->title];
+        }
+        return [$got, $settings->saved, (string)$settings->model()->getNodeByReference('exclusions.exclusion.' . $uuid)->enabled];
+    }
+    $rule = ['enabled' => '0', 'site' => 's2', 'rules' => '942100', 'path' => '', 'target_type' => 'args', 'target' => '', 'description' => ''];
+    [$got, $saved, $now] = excluded(['x1' => array_merge($rule, ['rules' => '942100,949110'])], 'x1');
+    check(strpos($got['refused'] ?? '', 'taking one of those away would turn Blocking off') !== false &&
+          $got['title'] === 'This exclusion cannot be enabled' && $saved === 0 && $now === '0',
+          'the switch turning on an exclusion of the scores\' evaluation: refused with the model\'s words, nothing saved');
+    check(excluded(['x1' => $rule], 'x1') === [['result' => 'Enabled', 'changed' => true], 1, '1'],
+          'the switch turning on an exclusion of a rule: saved');
+    check(excluded(['x1' => array_merge($rule, ['enabled' => '1', 'rules' => '949110'])], 'x1') === [['result' => 'Disabled', 'changed' => true], 1, '0'],
+          'the switch turning an exclusion off: saved, never checked');
+    \OPNsense\Base\BaseModel::$givenExclusions = [];
+
+    /* the Incidents tab's rows */
+    $service = new OPNsense\ModSecurity\Api\ServiceController();
+    Backend::$answers['modsecurity incidents'] = json_encode(['rows' => [
+        ['id' => 'a1', 'time' => 1795251600, 'site' => 'u1', 'site_name' => 'www.example.com', 'host' => 'www.example.com',
+         'client' => '198.51.100.7', 'method' => 'GET', 'path' => '/search', 'status' => 403, 'action' => 'blocked', 'score' => 10,
+         'rules' => [['id' => 942100, 'msg' => 'SQL Injection Attack Detected via libinjection', 'severity' => 'CRITICAL'],
+                     ['id' => 941100, 'msg' => 'XSS Attack Detected via libinjection']],
+         'exclude_path' => '/search', 'target_type' => 'args', 'target' => 'q'],
+        'not a row',
+        ['id' => 'a2', 'time' => null, 'status' => null, 'rules' => 'none', 'action' => ['x']],
+    ], 'read' => 10, 'files' => 1, 'more' => false]);
+    fresh();
+    $got = $service->searchIncidentsAction();
+    check(Backend::$asked === ['modsecurity incidents'] && count($got['rows']) === 2, 'Incidents: the incidents script asked, each row of it');
+    check($got['rows'][0] === ['id' => 'a1', 'time' => 1795251600, 'site' => 'u1', 'site_name' => 'www.example.com',
+          'host' => 'www.example.com', 'client' => '198.51.100.7', 'method' => 'GET', 'path' => '/search', 'status' => 403,
+          'action' => 'blocked', 'score' => 10, 'rules' => '942100, 941100',
+          'messages' => '942100 SQL Injection Attack Detected via libinjection; 941100 XSS Attack Detected via libinjection',
+          'exclude_path' => '/search', 'target_type' => 'args', 'target' => 'q'],
+          'Incidents: a row of plain values, the rules as one line of ids and one of their messages');
+    check($got['rows'][1]['time'] === null && $got['rows'][1]['status'] === null && $got['rows'][1]['rules'] === '' &&
+          $got['rows'][1]['action'] === '' && $got['rows'][1]['site'] === '', 'Incidents: a row with values of no kind: none of them');
+    check($service->searched === [['site_name', 'host', 'client', 'method', 'path', 'status', 'action', 'rules', 'messages'], null],
+          'Incidents: searched by what the grid shows, in the script\'s order - newest first');
+    Backend::$answers['modsecurity incidents'] = 'Execute error';
+    check($service->searchIncidentsAction()['rows'] === [], 'Incidents: no answer, no row');
+
     $index = new OPNsense\ModSecurity\IndexController();
     $index->indexAction();
     check($index->view->picked === 'OPNsense/ModSecurity/index' && $index->view->generalForm === 'form:general' &&
-          $index->view->formDialogSite === 'form:dialogSite', 'the page: its view, its Settings form and its site dialog');
-    foreach (['general', 'dialogSite'] as $form) {
+          $index->view->formDialogSite === 'form:dialogSite' && $index->view->formDialogExclusion === 'form:dialogExclusion',
+          'the page: its view, its Settings form, its site dialog and its exclusion dialog');
+    foreach (['general', 'dialogSite', 'dialogExclusion'] as $form) {
         check(is_file($mvc . "/forms/$form.xml"), "the form $form is there");
     }
 
@@ -578,10 +665,10 @@ namespace {
     /* every configd action asked for is the plugin's */
     $actions = file_get_contents($root . '/src/opnsense/service/conf/actions.d/actions_modsecurity.conf');
     preg_match_all('/^\[([\w.]+)\]$/m', $actions, $found);
-    check($found[1] === ['status', 'apply', 'crs.install', 'start', 'stop', 'restart'],
-          'configd: status, apply and crs install for the page; start, stop and restart for the service');
+    check($found[1] === ['status', 'apply', 'crs.install', 'incidents', 'crs.auto', 'start', 'stop', 'restart'],
+          'configd: status, apply, crs install and incidents for the page, crs auto for cron.d; start, stop and restart for the service');
     preg_match_all('/^\[([\w.]+)\]\n(?:[^\[\n][^\n]*\n)*?description:([^\n]+)$/m', $actions, $described);
-    check($described[1] === ['apply', 'crs.install'] && strpos($described[2][0], 'Apply the Web Application Firewall') === 0,
+    check($described[1] === ['apply', 'crs.install', 'crs.auto'] && strpos($described[2][0], 'Apply the Web Application Firewall') === 0,
           'Apply and the install described, so System: Settings: Cron and an ACME automation can run them: ' . implode(', ', $described[1]));
     $asked = [];
     foreach ([$mvc . '/Api/ServiceController.php', $root . '/src/etc/inc/plugins.inc.d/modsecurity.inc', $root . '/install/install.sh',
@@ -597,7 +684,7 @@ namespace {
     }
     $asked = array_values(array_unique($asked));
     sort($asked);
-    check($asked === ['apply', 'crs.install', 'restart', 'start', 'status', 'stop'] && !array_diff($asked, $found[1]),
+    check($asked === ['apply', 'crs.install', 'incidents', 'restart', 'start', 'status', 'stop'] && !array_diff($asked, $found[1]),
           'every action the API, the hook, the installer and the package ask for is there: ' . implode(', ', $asked));
 
     echo $failed ? "$failed of $checks checks failed\n" : "$checks checks passed\n";

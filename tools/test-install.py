@@ -48,6 +48,8 @@ RC = '/usr/local/etc/rc.d/modsecurity'
 HTTPD = '/usr/local/sbin/httpd'
 CONF = '/usr/local/etc/os-modsecurity/httpd.conf'
 ETC = '/usr/local/etc/os-modsecurity'
+MIGRATIONS = '/usr/local/opnsense/mvc/script/run_migrations.php'
+MODEL = '/usr/local/opnsense/mvc/app/models/OPNsense/ModSecurity/ModSecurity.xml'
 STATE = '/var/db/os-modsecurity'
 LOGS = '/var/log/modsecurity'
 WORK = '/var/tmp/os-modsecurity'
@@ -86,9 +88,15 @@ install) echo "pkg $*" >> %(log)s
     fi
     shift 2
     for n in "$@"; do : > "$db/$n"; done
+    for n in $(cat "$db/brings" 2> /dev/null); do [ -f "$db/$n" ] || : > "$db/$n"; done
     mkdir -p "$(dirname %(httpd)s)" "$(dirname %(mod)s)"
     printf '#!/bin/sh\necho "httpd $*" >> %(log)s\n' > %(httpd)s; chmod 755 %(httpd)s; : > %(mod)s ;;
-query) [ -f "$db/pkg-query-fail" ] && exit 3; cat "$db/$3.rdeps" 2> /dev/null; exit 0 ;;
+query) [ -f "$db/pkg-query-fail" ] && exit 3
+    case "$2" in
+    %%n) ls "$db" | grep -v -e '[.]' -e '^pkg-' -e '^brings$' ;;
+    %%a) cat "$db/$3.auto" 2> /dev/null || echo 1 ;;
+    *) cat "$db/$3.rdeps" 2> /dev/null ;;
+    esac; exit 0 ;;
 delete) echo "pkg $*" >> %(log)s; rm -f "$db/$3" ;;
 esac'''
 
@@ -153,7 +161,8 @@ class Box:
             self.write(self.fake + '/usr/local/lib/mod_security2.so', '')
 
     def pkg(self, name, there=True):
-        """A package in pkg's stand-in database, or one of its flags: pkg-fail, pkg-query-fail, NAME.rdeps."""
+        """A package in pkg's stand-in database, or one of its flags: pkg-fail, pkg-query-fail, NAME.rdeps,
+        NAME.auto (0: installed by name), brings (what an install lays down beside what it is asked for)."""
         path = os.path.join(self.pkgdb, name)
         if there:
             self.write(path, there if isinstance(there, str) else '')
@@ -302,6 +311,9 @@ with tempfile.TemporaryDirectory() as tmp:
     # install.sh, a fresh install: off by default
     for path in CACHES + COMPILED + [OTHER]:
         box.write(box.fake + path, 'cached')
+    # OPNsense's migrations, writing down how they were called and whether the model was there by then
+    box.write(box.fake + MIGRATIONS, '#!/bin/sh\necho "run_migrations.php $* model=$([ -f %s ] && echo yes || echo no)" '
+              '>> %s\n' % (box.fake + MODEL, box.calls), 0o755)
     box.write(os.path.join(box.repo, '.source-commit'), COMMIT + ' 2026-11-20T00:00:00+00:00\n')
     box.forget()
     rc, out = box.run('install/install.sh')
@@ -314,6 +326,11 @@ with tempfile.TemporaryDirectory() as tmp:
     check('install.sh: the page as PHP compiled it thrown away, no other page\'s', box.there(COMPILED + [OTHER]), [OTHER])
     check('install.sh, off: configd restarted, then Apache stopped, the hook there',
           box.called('service') + box.called('configctl'), ['service configd restart', 'configctl modsecurity stop hook=yes'])
+    check('install.sh: the model\'s migrations run once the model is laid down, this model\'s only, before the Apply - '
+          'as the package\'s post-install, so no boot saves config.xml for them',
+          [c for c in box.called() if c.startswith(('service', 'run_migrations', 'configctl'))],
+          ['service configd restart', 'run_migrations.php OPNsense/ModSecurity model=yes',
+           'configctl modsecurity stop hook=yes'])
     scripts = '/usr/local/opnsense/scripts/modsecurity/'
     check('install.sh: the modes', [box.mode(p) for p in (
         scripts + 'common.py', scripts + 'setup.py', scripts + 'crs.py', scripts + 'status.py', scripts + 'self-update.py',
@@ -444,6 +461,37 @@ with tempfile.TemporaryDirectory() as tmp:
           (rc, box.called('pkg'), sorted(os.listdir(box.pkgdb)), out.strip().splitlines()[-1]),
           (0, ['pkg delete -y ap24-mod_security', 'pkg delete -y apache24'], [],
            'Web Application Firewall removed; its settings stay in config.xml'))
+    # what pkg brought with them: recorded, never one that was there before; removed where nothing needs it and
+    # no one installed it by name since
+    brought = SHARE + '/packages-brought'
+    box.pkg('gdbm')
+    box.pkg('brings', 'apr gdbm yajl')
+    box.apache(False)
+    box.forget()
+    rc, out = box.run('install/install.sh')
+    check('install.sh: the packages pkg brought with them recorded, gdbm there before left out', (rc, box.read(brought)),
+          (0, 'apr yajl\n'))
+    box.forget()
+    rc, out = box.run('install/uninstall.sh')
+    check('uninstall.sh: what came with them removed after them, gdbm there before kept, said',
+          (rc, box.called('pkg'), sorted(os.listdir(box.pkgdb)), out.count('which came with them, removed')),
+          (0, ['pkg delete -y ap24-mod_security', 'pkg delete -y apache24', 'pkg delete -y apr', 'pkg delete -y yajl'],
+           ['brings', 'gdbm'], 2))
+    for case, setup, deleted in (
+            ('yajl installed by name since', lambda: box.pkg('yajl.auto', '0\n'), ['pkg delete -y apr', 'pkg delete -y gdbm']),
+            ('another package needs apr', lambda: box.pkg('apr.rdeps', 'subversion\n'), ['pkg delete -y gdbm', 'pkg delete -y yajl']),
+            ('pkg query fails', lambda: box.pkg('pkg-query-fail'), [])):
+        box.pkg('gdbm', False)
+        box.apache(False)
+        rc, out = box.run('install/install.sh')
+        setup()
+        box.forget()
+        rc2, out = box.run('install/uninstall.sh')
+        check('uninstall.sh, %s: what came with them and was removed' % case,
+              (rc, rc2, [c for c in box.called('pkg') if 'apache24' not in c and 'ap24-' not in c]), (0, 0, deleted))
+        for flag in ('yajl.auto', 'apr.rdeps', 'pkg-query-fail', 'apr', 'yajl', 'apache24', 'ap24-mod_security'):
+            box.pkg(flag, False)
+    box.pkg('brings', False)
     # another package needs apache24: kept; a query pkg cannot answer: both kept; one already gone: passed over
     for case, setup, deleted, said in (
             ('another package needs apache24', lambda: box.pkg('apache24.rdeps', 'php-apache24\n'),
@@ -482,6 +530,8 @@ with tempfile.TemporaryDirectory() as tmp:
     check('post-install.sh, off: configd, then Apache stopped; the compiled page thrown away; the directories',
           (box.called('service') + box.called('configctl'), box.there(COMPILED), [box.mode(p) for p in (ETC + '/certs', STATE, LOGS)]),
           (['service configd restart', 'configctl modsecurity stop hook=yes'], [], [0o700, 0o750, 0o750]))
+    check('post-install.sh: the model\'s migrations, this model\'s only, as install.sh runs them',
+          box.called('run_migrations'), ['run_migrations.php OPNsense/ModSecurity model=yes'])
     box.config(ON)
     box.forget()
     rc, out = box.run('pkg/post-install.sh')
@@ -510,9 +560,18 @@ with tempfile.TemporaryDirectory() as tmp:
         os.remove(box.fake + path)
     box.forget()
     rc, out = box.run('pkg/post-deinstall.sh', env={'PKG_UPGRADE': ''})
-    check('post-deinstall.sh: nothing of the plugin left - the menu file, Python\'s caches, the configuration, the Core Rule '
-          'Set, the certificates, the logs, the state, the pid file, the compiled page, the directories', box.plugin_files(),
-          [])
+    # pkg removes the directories of the files it laid down after post-deinstall, each once empty: one the
+    # script removed first is a "pkg: unlinkat(...): No such file or directory" line in pkg's output.
+    owned = sorted({os.path.dirname(path) for path in source_files()}, key=len, reverse=True)
+    check('post-deinstall.sh: every directory of the package\'s files left for pkg to remove',
+          [d for d in owned if not os.path.isdir(box.fake + d)], [])
+    for d in owned:
+        while d.startswith(LOCAL + '/') and os.path.isdir(box.fake + d) and not os.listdir(box.fake + d):
+            os.rmdir(box.fake + d)
+            d = os.path.dirname(d)
+    check('post-deinstall.sh, then pkg\'s directories: nothing of the plugin left - the menu file, Python\'s caches, the '
+          'configuration, the Core Rule Set, the certificates, the logs, the state, the pid file, the compiled page',
+          box.plugin_files(), [])
     check('post-deinstall.sh: configd told, said', (box.called(), out.strip().splitlines()[-1]),
           (['service configd restart'], 'Web Application Firewall removed; its settings stay in config.xml, and apache24 and '
                                         'ap24-mod_security stay installed'))
