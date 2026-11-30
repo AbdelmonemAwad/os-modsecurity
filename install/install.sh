@@ -116,6 +116,14 @@ rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cac
     /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
 find /var/lib/php/cache -maxdepth 1 -iname '*_views_opnsense_modsecurity_*' -delete 2> /dev/null || true
 
+# The settings in config.xml at the model's version, as the package's post-install does it: only this
+# model's. Without it the section stayed at version 0.0.0 until the next boot, where OPNsense's own
+# migrations saved config.xml - a revision nobody made (2026-11-30, the XGS 136). Once at the model's
+# version, nothing is saved here.
+if [ -x /usr/local/opnsense/mvc/script/run_migrations.php ]; then
+    /usr/local/opnsense/mvc/script/run_migrations.php OPNsense/ModSecurity || true
+fi
+
 # On, an Apply - the configuration written again by the code just copied, and Apache reloaded or started
 # with it; off, Apache stopped.
 if python3 /usr/local/opnsense/scripts/modsecurity/setup.py enabled 2> /dev/null | grep -q '"enabled": true'; then

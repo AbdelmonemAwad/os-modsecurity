@@ -48,6 +48,8 @@ RC = '/usr/local/etc/rc.d/modsecurity'
 HTTPD = '/usr/local/sbin/httpd'
 CONF = '/usr/local/etc/os-modsecurity/httpd.conf'
 ETC = '/usr/local/etc/os-modsecurity'
+MIGRATIONS = '/usr/local/opnsense/mvc/script/run_migrations.php'
+MODEL = '/usr/local/opnsense/mvc/app/models/OPNsense/ModSecurity/ModSecurity.xml'
 STATE = '/var/db/os-modsecurity'
 LOGS = '/var/log/modsecurity'
 WORK = '/var/tmp/os-modsecurity'
@@ -309,6 +311,9 @@ with tempfile.TemporaryDirectory() as tmp:
     # install.sh, a fresh install: off by default
     for path in CACHES + COMPILED + [OTHER]:
         box.write(box.fake + path, 'cached')
+    # OPNsense's migrations, writing down how they were called and whether the model was there by then
+    box.write(box.fake + MIGRATIONS, '#!/bin/sh\necho "run_migrations.php $* model=$([ -f %s ] && echo yes || echo no)" '
+              '>> %s\n' % (box.fake + MODEL, box.calls), 0o755)
     box.write(os.path.join(box.repo, '.source-commit'), COMMIT + ' 2026-11-20T00:00:00+00:00\n')
     box.forget()
     rc, out = box.run('install/install.sh')
@@ -321,6 +326,11 @@ with tempfile.TemporaryDirectory() as tmp:
     check('install.sh: the page as PHP compiled it thrown away, no other page\'s', box.there(COMPILED + [OTHER]), [OTHER])
     check('install.sh, off: configd restarted, then Apache stopped, the hook there',
           box.called('service') + box.called('configctl'), ['service configd restart', 'configctl modsecurity stop hook=yes'])
+    check('install.sh: the model\'s migrations run once the model is laid down, this model\'s only, before the Apply - '
+          'as the package\'s post-install, so no boot saves config.xml for them',
+          [c for c in box.called() if c.startswith(('service', 'run_migrations', 'configctl'))],
+          ['service configd restart', 'run_migrations.php OPNsense/ModSecurity model=yes',
+           'configctl modsecurity stop hook=yes'])
     scripts = '/usr/local/opnsense/scripts/modsecurity/'
     check('install.sh: the modes', [box.mode(p) for p in (
         scripts + 'common.py', scripts + 'setup.py', scripts + 'crs.py', scripts + 'status.py', scripts + 'self-update.py',
@@ -520,6 +530,8 @@ with tempfile.TemporaryDirectory() as tmp:
     check('post-install.sh, off: configd, then Apache stopped; the compiled page thrown away; the directories',
           (box.called('service') + box.called('configctl'), box.there(COMPILED), [box.mode(p) for p in (ETC + '/certs', STATE, LOGS)]),
           (['service configd restart', 'configctl modsecurity stop hook=yes'], [], [0o700, 0o750, 0o750]))
+    check('post-install.sh: the model\'s migrations, this model\'s only, as install.sh runs them',
+          box.called('run_migrations'), ['run_migrations.php OPNsense/ModSecurity model=yes'])
     box.config(ON)
     box.forget()
     rc, out = box.run('pkg/post-install.sh')
