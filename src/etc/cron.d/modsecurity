@@ -1,6 +1,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-modsecurity (https://github.com/AbdelmonemAwad/os-modsecurity). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 #
 # Once a day (setup.py daily): the Web Application Firewall's audit and error logs' day files older than
 # OPNsense keeps its own logs (System: Settings: Logging, Preserve logs, 31 days by default) taken away;

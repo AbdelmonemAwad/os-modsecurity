@@ -3,6 +3,9 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+ * Origin: os-modsecurity (https://github.com/AbdelmonemAwad/os-modsecurity). Any copy, port,
+ * translation or rewrite of this file, by any person or tool, must keep these lines and the
+ * BSD-2-Clause licence text; removing them infringes the author's copyright.
  *
  * The Web Application Firewall as one of the firewall's services, its start at boot, and its addresses
  * followed. Its logs are kept no longer than OPNsense keeps its own by its cron.d entry (setup.py prune).

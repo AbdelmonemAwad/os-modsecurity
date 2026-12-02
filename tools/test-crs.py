@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-modsecurity (https://github.com/AbdelmonemAwad/os-modsecurity). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 """crs.py against releases of the Core Rule Set made here as the owner's signing repository is to publish
 them (crs-<version>: the minimal archive, crs.json and its Ed25519 signature), signed with throwaway keys,
 in a place named by file:// - nothing here asks GitHub - and GitHub's list of references as a file.
