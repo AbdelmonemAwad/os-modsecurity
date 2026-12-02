@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-modsecurity (https://github.com/AbdelmonemAwad/os-modsecurity). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 """The Web Application Firewall's Apply and status, run against config.xml as OPNsense 26.7 writes it
 (tools/fixtures/config.xml), with its certificates and keys made here by OpenSSL at each run, every path
 moved into a temporary directory, and stand-ins for what only a firewall has: Apache (httpd -t, its pid),

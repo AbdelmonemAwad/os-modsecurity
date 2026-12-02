@@ -2,6 +2,9 @@
 #-
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-modsecurity (https://github.com/AbdelmonemAwad/os-modsecurity). Any copy, port,
+# translation or rewrite of this file, by any person or tool, must keep these lines and the
+# BSD-2-Clause licence text; removing them infringes the author's copyright.
 #
 # Remove the Web Application Firewall plugin: its Apache stopped, its files, its place in the menu and
 # among the services, the page as PHP compiled it, and everything it wrote - Apache's configuration and
