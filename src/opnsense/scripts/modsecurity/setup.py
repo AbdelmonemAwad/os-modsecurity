@@ -870,6 +870,7 @@ def main(argv):
         print(json.dumps(out))
         return 0
     print('usage: setup.py apply | render | prune | daily | enabled', file=sys.stderr)
+    print('setup.py, from os-modsecurity (https://github.com/AbdelmonemAwad/os-modsecurity)', file=sys.stderr)
     return 0
 
 
