@@ -697,6 +697,7 @@ def main(argv):
         print(json.dumps(auto()))
     else:
         print('usage: crs.py status | check | install | install-archive FILE SHA256 | auto', file=sys.stderr)
+        print('crs.py, from os-modsecurity (https://github.com/AbdelmonemAwad/os-modsecurity)', file=sys.stderr)
     return 0
 
 
