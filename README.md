@@ -15,7 +15,7 @@
 > install only this project's signed releases. Full notice: [npuforge.org/notice](https://npuforge.org/notice/).
 
 <p align="center">
-  <img alt="status: written, not released" src="https://img.shields.io/badge/status-written%2C%20not%20released-lightgrey.svg?style=flat-square">
+  <a href="https://github.com/AbdelmonemAwad/os-modsecurity/releases/latest"><img alt="the newest release" src="https://img.shields.io/github/v/release/AbdelmonemAwad/os-modsecurity?sort=semver&amp;style=flat-square&amp;label=release&amp;color=8250df"></a>
   <a href="https://github.com/AbdelmonemAwad/os-modsecurity/actions/workflows/checks.yml"><img alt="checks on main" src="https://img.shields.io/github/actions/workflow/status/AbdelmonemAwad/os-modsecurity/checks.yml?branch=main&amp;style=flat-square&amp;label=checks"></a>
   <a href="LICENSE"><img alt="licence: BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-blue.svg?style=flat-square"></a>
   <a href="#what-is-tested"><img alt="OPNsense 26.7" src="https://img.shields.io/badge/OPNsense-26.7-d94f00.svg?style=flat-square"></a>
@@ -33,13 +33,13 @@ and passed to the site's backend.
 > ModSecurity as a plugin of its own. No code has been written or moved into it, and there is no
 > release.~~
 >
-> **Written, not released (2026-11-20).** The first part is here: the sites, each one's mode and
+> ~~**Written, not released (2026-11-20).**~~ **1.0.0, the first release (2026-11-20).** The first part is here: the sites, each one's mode and
 > paranoia level, its certificate, and the Core Rule Set's install. Off by default. ~~It has not run on an
 > appliance yet.~~ It ran on the second XGS 3300, the XGS 136 and a plain OPNsense on 2026-11-20, in plain
 > HTTP, and with TLS on the second XGS 3300 and the XGS 136 on 2026-11-22: what was run is under
 > [What is tested](#what-is-tested).
 >
-> **The second part, written (2026-11-22), ~~not yet run on an appliance~~ run on the second XGS 3300 and
+> **The second part, written (2026-11-22) and released in 1.0.2 (2026-11-30), ~~not yet run on an appliance~~ run on the second XGS 3300 and
 > the XGS 136 on 2026-11-22, on the second XGS 3300 again on 2026-11-29 and 2026-11-30, and on the XGS 136
 > again on 2026-11-30:** the Incidents
 > tab - what the rules found, from the audit log, each finding with its rule id - the Exclusions tab, each
