@@ -21,6 +21,13 @@ rule.
 Plugin Changelog
 ================
 
+1.0.3
+
+* Source headers put right and checked, each release saved at Software
+  Heritage, and where the scripts come from in their usage
+* Official source and credit: a notice in the README, the full text in
+  NOTICE, and the origin lines in each source file's header
+
 1.0.2
 
 * Phase 2: the Incidents tab, rule exclusions, each site's own limits
