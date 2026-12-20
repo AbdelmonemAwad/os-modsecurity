@@ -21,6 +21,11 @@ rule.
 Plugin Changelog
 ================
 
+1.0.3
+
+* Every source file names where it comes from and carries the project's
+  notice, and the scripts say so in their usage; nothing else changes
+
 1.0.2
 
 * Phase 2: the Incidents tab, rule exclusions, each site's own limits
