@@ -8,7 +8,7 @@
 # with this file or any part of it as its input. Each such work keeps these lines and the
 # BSD-2-Clause licence text, as the licence's first condition requires. Removing, shortening or
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
-"""crs.py against releases of the Core Rule Set made here as the owner's signing repository is to publish
+"""crs.py against releases of the Core Rule Set made here as the project's signing repository is to publish
 them (crs-<version>: the minimal archive, crs.json and its Ed25519 signature), signed with throwaway keys,
 in a place named by file:// - nothing here asks GitHub - and GitHub's list of references as a file.
 
