@@ -194,7 +194,7 @@ for.
 
 The OWASP Core Rule Set publishes its releases on GitHub, each signed with its project's PGP key
 (fingerprint `3600 6F0E 0BA1 6783 2158 8211 38EE ACA1 AB8A 6E72`). A firewall has no gpg (OPNsense installs
-none), so the signature is checked before a release reaches one: the owner's signing repository fetches
+none), so the signature is checked before a release reaches one: the project's signing repository fetches
 the release, checks it with gpg against that fingerprint, and republishes its minimal archive as a release
 of this repository, `crs-<version>`, with `crs.json` (the archive's SHA-256 and size, the fingerprint it was
 checked against) signed with the project's release key - the one chain of trust every plugin of the project
@@ -242,7 +242,7 @@ The page then says it was installed by hand.
 - ~~**the table of what the rules found, exclusions, the Core Rule Set's updates** - the plan's next part.~~
   Written in the second part, above; ~~not yet run on an appliance~~ run on the second XGS 3300 and the XGS
   136 ([What is tested](#what-is-tested)).
-- **the Core Rule Set's releases** - none is published yet: the owner's signing repository has no job for
+- **the Core Rule Set's releases** - none is published yet: the project's signing repository has no job for
   them yet, of the 4.25 line or of the newest of 4. Until then Install says the line has no release, the
   daily follow finds none, and the lab installs one by hand.
 - **an exclusion by tag, or by a parameter's pattern** - `ctl:ruleRemoveByTag`, `ARGS:/regex/`: the
@@ -702,11 +702,11 @@ pkg add ./os-modsecurity-<version>.pkg
 
 As os-blocklists: taken by hand, to this repository's **releases** - from **XGS: Updates**, its *Plugins*
 tab, where an os-xgs-npu that lists this plugin is installed, or by running
-`/usr/local/opnsense/scripts/modsecurity/self-update.py` (`check` to ask). A release is installed only as its
-owner signed it (`release.json` and its Ed25519 signature, the public key in `release-keys/`), only forward,
-by the `install/install.sh` it carries. No cron entry runs it. The Core Rule Set's releases, `crs-<version>`,
-are never this repository's latest: the self-update does not see them, and the plugin's own daily follow of
-its line takes them ([Where the rules come from](#where-the-rules-come-from)).
+`/usr/local/opnsense/scripts/modsecurity/self-update.py` (`check` to ask). A release is installed only as
+signed with the project's release key (`release.json` and its Ed25519 signature, the public key in
+`release-keys/`), only forward, by the `install/install.sh` it carries. No cron entry runs it. The Core Rule
+Set's releases, `crs-<version>`, are never this repository's latest: the self-update does not see them, and
+the plugin's own daily follow of its line takes them ([Where the rules come from](#where-the-rules-come-from)).
 
 ## Where it fits
 
