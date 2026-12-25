@@ -32,17 +32,18 @@ A Web Application Firewall in front of the sites published through the firewall:
 on the firewall by an Apache of the plugin's own, inspected by ModSecurity with the OWASP Core Rule Set,
 and passed to the site's backend.
 
-> ~~**Planned - nothing here runs yet.** This repository was opened on 2026-11-16 to hold
-> ModSecurity as a plugin of its own. No code has been written or moved into it, and there is no
-> release.~~
+> **1.0.3, the latest (2026-12-20):** every source file names where it comes from, and the scripts say so in
+> their usage; nothing else changes since 1.0.2
+> ([its notes](https://github.com/AbdelmonemAwad/os-modsecurity/releases/tag/v1.0.3)).
 >
-> ~~**Written, not released (2026-11-20).**~~ **1.0.0, the first release (2026-11-20).** The first part is here: the sites, each one's mode and
-> paranoia level, its certificate, and the Core Rule Set's install. Off by default. ~~It has not run on an
-> appliance yet.~~ It ran on the second XGS 3300, the XGS 136 and a plain OPNsense on 2026-11-20, in plain
-> HTTP, and with TLS on the second XGS 3300 and the XGS 136 on 2026-11-22: what was run is under
-> [What is tested](#what-is-tested).
+> **1.0.0, the first release (2026-11-20).** The first part is here: the sites, each one's mode and
+> paranoia level, its certificate, and the Core Rule Set's install. Off by default. It ran on the second
+> XGS 3300, the XGS 136 and a plain OPNsense on 2026-11-20, in plain HTTP, and with TLS on the second XGS
+> 3300 and the XGS 136 on 2026-11-22: what was run is under [What is tested](#what-is-tested). Since 1.0.1
+> (2026-11-20) its installer installs Apache and ModSecurity from OPNsense's repository where they are not
+> there.
 >
-> **The second part, written (2026-11-22) and released in 1.0.2 (2026-11-30), ~~not yet run on an appliance~~ run on the second XGS 3300 and
+> **The second part, written (2026-11-22) and released in 1.0.2 (2026-11-30), run on the second XGS 3300 and
 > the XGS 136 on 2026-11-22, on the second XGS 3300 again on 2026-11-29 and 2026-11-30, and on the XGS 136
 > again on 2026-11-30:** the Incidents
 > tab - what the rules found, from the audit log, each finding with its rule id - the Exclusions tab, each
@@ -169,8 +170,8 @@ processor, never in hardware - a reverse proxy ends every connection on the fire
 os-xgs-npu's flow makers offloads (a way out by `lo0`); on the second XGS 3300 (its coprocessor on vendor
 version 22), 2,000 requests one at a time through Apache and the Core Rule Set at paranoia level 1 (plain
 HTTP, Detection only): 148 a second, no flow in hardware, and about 75 a second for each host core, derived
-from the processor time a request took - not a load test. On the XGS 136: ~~not measured yet~~ phase 0's
-measurement across F1 not made. The cost of each paranoia level, measured with the client on the firewall
+from the processor time a request took - not a load test. On the XGS 136: phase 0's measurement across F1
+not made. The cost of each paranoia level, measured with the client on the firewall
 itself on the second XGS 3300 on 2026-11-29 and on the XGS 136 on 2026-11-30, is under
 [What is tested](#what-is-tested).
 
@@ -194,11 +195,14 @@ for.
 
 The OWASP Core Rule Set publishes its releases on GitHub, each signed with its project's PGP key
 (fingerprint `3600 6F0E 0BA1 6783 2158 8211 38EE ACA1 AB8A 6E72`). A firewall has no gpg (OPNsense installs
-none), so the signature is checked before a release reaches one: the project's signing repository fetches
-the release, checks it with gpg against that fingerprint, and republishes its minimal archive as a release
+none), so the signature is to be checked before a release reaches one: the project's signing repository is to
+fetch the release, check it with gpg against that fingerprint, and republish its minimal archive as a release
 of this repository, `crs-<version>`, with `crs.json` (the archive's SHA-256 and size, the fingerprint it was
 checked against) signed with the project's release key - the one chain of trust every plugin of the project
-is installed by. **Install**, in Settings, takes the newest such release of the line Settings follows - the
+is installed by. It has no job for this yet, so no such release is published
+([Not yet, and why](#not-yet-and-why)).
+
+**Install**, in Settings, takes the newest such release of the line Settings follows - the
 **4.25 line** by default, which receives the Core Rule Set's security fixes as backports with fewer changes
 to its rules than the newest line, so fewer new false positives, or **the newest release of 4** - only when
 `crs.json`'s Ed25519 signature verifies with a key in `release-keys/` and the archive is the one signed. It
@@ -239,48 +243,33 @@ The page then says it was installed by hand.
 
 ## Not yet, and why
 
-- ~~**the table of what the rules found, exclusions, the Core Rule Set's updates** - the plan's next part.~~
-  Written in the second part, above; ~~not yet run on an appliance~~ run on the second XGS 3300 and the XGS
-  136 ([What is tested](#what-is-tested)).
 - **the Core Rule Set's releases** - none is published yet: the project's signing repository has no job for
   them yet, of the 4.25 line or of the newest of 4. Until then Install says the line has no release, the
   daily follow finds none, and the lab installs one by hand.
 - **an exclusion by tag, or by a parameter's pattern** - `ctl:ruleRemoveByTag`, `ARGS:/regex/`: the
   Exclusions tab takes rule ids and names as they are written.
-- ~~**the second part on an appliance** - not run yet: the plan's test below, on the second XGS 3300, the XGS
-  136 and a plain OPNsense.~~ Run on the second XGS 3300 and the XGS 136 ([What is tested](#what-is-tested)).
 - **the second part on a plain OPNsense** - not run yet: it waits for the lab's virtual machines to be
   started, which needs administrator rights on the machine that hosts them. So do the TLS points there.
-- ~~**the second part's boot, cost and package on the XGS 136** - not finished: after a reboot with the second
-  part's configuration on 2026-11-30, the XGS 136 gave no answer on its lab link, and nothing could be read on
-  it (below). The cost of each paranoia level and the package's build, `pkg add` and `pkg delete` wait for it.~~
-  Run on the XGS 136 on 2026-11-30: four boots with the second part's configuration, Apply's times, the cost
-  of each level and the package ([What is tested](#what-is-tested)). Why the first of those boots left the box
-  without an answer on F1 for 12 h 43 min is not known; the three boots after it answered on F1 again within
-  about 2 minutes.
-- **the lab** - ~~none of this has run on an appliance yet.~~ run on 2026-11-20 on the second XGS 3300, the
-  XGS 136 and a plain OPNsense in plain HTTP ([What is tested](#what-is-tested)); TLS - a site's certificate, an
-  HTTPS backend's - ~~waits for a test certificate~~ run on the second XGS 3300 and the XGS 136 on 2026-11-22,
-  with test certificates made on each box. The plan's test: a site behind the firewall,
-  known attacks - SQL injection, a script tag, a path with `../` - refused in Blocking and logged in
-  Detection only, ordinary requests passing, each finding in the log with its rule id; on the second XGS
-  3300, the XGS 136 and a plain OPNsense. ~~Not measured yet: Apache with the plugin's configuration, TLS
-  (phase 0's figures are plain HTTP), a paranoia level above 1, the cost of each level, the request body's
-  limit in either mode, false positives on real sites; a graceful restart Apache does not survive and the
-  configuration before started again, and how long a start and a reload take against the 30 seconds Apply
-  waits for each; `mod_reqtimeout` in OPNsense's apache24 package and a slow client given 408; an HTTPS
-  backend's certificate checked against the site's name; the grid's refusal shown in OPNsense's dialog; a
-  renewed certificate taken by the daily check; what an audit record's rule messages (part H) hold of a
-  masked header.~~ Not measured yet: false positives on real sites; the grid's refusal shown in OPNsense's
-  dialog (the page in a browser, below); what an audit record's rule messages (part H) hold of a masked
-  header; TLS's cost; ~~on the XGS 136, the cost of each paranoia level~~ (measured on 2026-11-30).
+- **one boot of the XGS 136 without an answer** - of four boots of the XGS 136 with the second part's
+  configuration on 2026-11-30, the first left the box without an answer on F1 for 12 h 43 min, and why is not
+  known; the three boots after it answered on F1 again within about 2 minutes. Apply's times there, the cost
+  of each level and the package were run then too ([What is tested](#what-is-tested)).
+- **the lab** - run on 2026-11-20 on the second XGS 3300, the XGS 136 and a plain OPNsense in plain
+  HTTP ([What is tested](#what-is-tested)); TLS - a site's certificate, an HTTPS backend's - run on
+  the second XGS 3300 and the XGS 136 on 2026-11-22, with test certificates made on each box. The
+  plan's test: a site behind the firewall, known attacks - SQL injection, a script tag, a path with
+  `../` - refused in Blocking and logged in Detection only, ordinary requests passing, each finding
+  in the log with its rule id; on the second XGS 3300, the XGS 136 and a plain OPNsense. Not
+  measured yet: false positives on real sites; the grid's refusal shown in OPNsense's dialog (the
+  page in a browser, below); what an audit record's rule messages (part H) hold of a masked header;
+  TLS's cost.
 - **the page in a browser** - not opened yet, in either theme or language: its pictures are taken in one
   sitting at the end, signed in to each box's web GUI.
 
 ## What is tested
 
-**The second part** - on 2026-11-22, and again on 2026-11-30 at this branch's last commit, from this branch,
-away from an appliance, under Python 3.14, PHP 8.5 and node 24: `tools/test-setup.py` 306 checks (the shared table of rule ids, content types and body limits; each
+**The second part** - on 2026-11-22, and again on 2026-11-30 at its last commit, from the branch of
+[#4](https://github.com/AbdelmonemAwad/os-modsecurity/pull/4), which became 1.0.2, away from an appliance, under Python 3.14, PHP 8.5 and node 24: `tools/test-setup.py` 306 checks (the shared table of rule ids, content types and body limits; each
 site's methods, further content types and limits read and refused as the model refuses them; the exclusions
 given to Apache and those left out by their reasons, at most 999; the paranoia rule with a site's methods and
 content types after the Core Rule Set's own, and a site of none of its own as the first part wrote it; the
@@ -301,31 +290,32 @@ model's words, the Incidents grid's rows plain values from the incidents script,
 Exclusions and Incidents grids, a row's Exclude adding an exclusion not enabled); and every check of the first
 part again, `tools/test-install.py` 57 among them (post-deinstall leaving the directories of the package's
 files to pkg; install.sh, as the package's post-install, running the model's migrations after the files are
-laid down and before the Apply). 246 strings the GUI shows are in `source.json`; ~~161 have
-their Arabic in opnsense-arabic, the other 85 wait for it there~~ all 246 have their Arabic in
-opnsense-arabic's main since 2026-11-30 (`tools/check-strings.py`: 0 without Arabic, 0 unused). Thirteen faults planted one at a time - the
-rules never taken away not asked, a query kept in a row's path, the scores' evaluation taken as a finding, a
-site Apache is not given taken for a record, the exclusions after the Core Rule Set, an older release taken in
-a line, the daily follow while off, a range with a name saved, the exclusions' switch unchecked, an exclusion
-from an incident added enabled, the methods written for every site, a limit without files above the one with
-them given, a value of no kind passed to the grid - each was caught.
+laid down and before the Apply). 246 strings the GUI shows are in `source.json`; all 246 have their
+Arabic in opnsense-arabic's main since 2026-11-30 (`tools/check-strings.py`: 0 without Arabic, 0
+unused); main's checks gave each of these counts again on 2026-12-21, after 1.0.3. Thirteen faults planted one
+at a time - the rules never taken away not asked, a query kept in a row's path, the scores'
+evaluation taken as a finding, a site Apache is not given taken for a record, the exclusions after
+the Core Rule Set, an older release taken in a line, the daily follow while off, a range with a name
+saved, the exclusions' switch unchecked, an exclusion from an incident added enabled, the methods
+written for every site, a limit without files above the one with them given, a value of no kind
+passed to the grid - each was caught.
 
-~~Not yet run on an appliance -~~ The plan's test for the second part, on the second XGS 3300, the XGS 136 and a
-plain OPNsense, as a user meets it: a site behind the firewall in Detection only, an SQL injection, a script tag
-and a `../` path sent, each shown in the Incidents tab as detected with its rule id (942100, 941100, 930100),
-its site, its path without the query and its score; in Blocking the same refused with 403 and shown as blocked,
-an ordinary request passing and not shown; a row's Exclude adding the exclusion not enabled, enabled and
-applied, and the same request then passing in Blocking while another attack on the same site is still
-refused; an exclusion with a path and one with a parameter taking the rule away only there; a range in
-`ctl:ruleRemoveById` taken by ModSecurity 2.9.15; an exclusion of 949110 refused at the save; PUT and DELETE
-refused in Blocking until the site's methods have them, then passing; `text/plain` refused until it is a
-further content type; a site's own body limits refused above and taken below, in its virtual hosts
-(`SecRequestBodyLimit` in a virtual host's scope); the Incidents tab's time with 1,000 rows and with a large
-day file; and the daily follow by its configd action - with no release published, it says so and changes
-nothing.
+The plan's test for the second part, on the second XGS 3300, the XGS 136 and a plain OPNsense, as a
+user meets it: a site behind the firewall in Detection only, an SQL injection, a script tag and a
+`../` path sent, each shown in the Incidents tab as detected with its rule id (942100, 941100,
+930100), its site, its path without the query and its score; in Blocking the same refused with 403
+and shown as blocked, an ordinary request passing and not shown; a row's Exclude adding the
+exclusion not enabled, enabled and applied, and the same request then passing in Blocking while
+another attack on the same site is still refused; an exclusion with a path and one with a parameter
+taking the rule away only there; a range in `ctl:ruleRemoveById` taken by ModSecurity 2.9.15; an
+exclusion of 949110 refused at the save; PUT and DELETE refused in Blocking until the site's methods
+have them, then passing; `text/plain` refused until it is a further content type; a site's own body
+limits refused above and taken below, in its virtual hosts (`SecRequestBodyLimit` in a virtual
+host's scope); the Incidents tab's time with 1,000 rows and with a large day file; and the daily
+follow by its configd action - with no release published, it says so and changes nothing.
 
 On the second XGS 3300 (its coprocessor on vendor version 22) and the XGS 136 (vendor version 21), both on
-OPNsense 26.7.9_1, on 2026-11-22 between 04:38 and 05:10 UTC, from this branch: each box from one without the
+OPNsense 26.7.9_1, on 2026-11-22 between 04:38 and 05:10 UTC, from that branch: each box from one without the
 plugin or Apache, the plugin installed by `install/install.sh` from a tree of the branch, the Core Rule Set
 v4.25.2 installed by hand (its sha256 phase 0's, 27 rule files), the site's backend on the firewall itself and
 the requests sent across F1 - every point below on both boxes unless one is named. The Incidents tab and the
@@ -370,12 +360,12 @@ not opened in a browser.
 - **the removal** - `install/uninstall.sh` took away the plugin and all five packages its install had
   brought, and left nothing of the plugin; each box put back as found after it.
 
-Five faults were found there, fixed in this branch and run again on the boxes: an exclusion's path taken as
+Five faults were found there, fixed in that branch and run again on the boxes: an exclusion's path taken as
 a bare prefix (/q took /qx); a 413 for a body above the limit shown as detected or logged, not blocked, in
 either mode; a rule ModSecurity could not run (PCRE's match limit) shown as a finding; a site an exclusion
 names deleted, leaving the exclusion pointing at nothing; the removal leaving apr, gdbm and yajl.
 
-On the second XGS 3300 again, on 2026-11-29 between 16:02 and 16:26 UTC, from this branch with the code of
+On the second XGS 3300 again, on 2026-11-29 between 16:02 and 16:26 UTC, from that branch with the code of
 2026-11-22, the plugin installed by `install/install.sh` from a box without it or Apache (rc 0 in 8 s, the
 five packages from OPNsense's repository):
 
@@ -411,10 +401,10 @@ five packages from OPNsense's repository):
   faults were found: on a box without Apache `pkg add` stopped at "Missing dependency 'ap24-mod_security'"
   and installed nothing, as make-package.sh did not say to install the two packages first; and `pkg delete`
   printed 16 `unlinkat(...): No such file or directory` lines, as post-deinstall removed the package's own
-  directories before pkg did. Both fixed in this branch (released 1.0.1 has the second);
+  directories before pkg did. Both fixed in that branch (released 1.0.1 has the second);
 - the box put back as found after it.
 
-On 2026-11-30 between 03:19 and 03:22 UTC, from this branch at c39f82d, the package again on the second
+On 2026-11-30 between 03:19 and 03:22 UTC, from that branch at c39f82d, the package again on the second
 XGS 3300, from a box without the plugin or Apache: make-package.sh exit 0 in 1 s (70,285 bytes, 33 files),
 ending with `pkg install apache24 ap24-mod_security` before `pkg add`; that install exit 0 in 8 s; `pkg add`
 exit 0 in 2 s, the page and its menu there, the plugin off; `pkg delete os-modsecurity` exit 0 in 2 s with no
@@ -422,19 +412,17 @@ exit 0 in 2 s, the page and its menu there, the plugin off; `pkg delete os-modse
 name; the box put back as found.
 
 On the XGS 136 (its coprocessor on vendor version 21, OPNsense 26.7.9_1, 4 host cores), on 2026-11-30 between
-00:48 and 00:51 UTC, from this branch with the code of 2026-11-22 installed the same way (rc 0 in 12 s): the
+00:48 and 00:51 UTC, from that branch with the code of 2026-11-22 installed the same way (rc 0 in 12 s): the
 same configuration as the second XGS 3300's boot applied (2 sites, 1 exclusion, Apache on F1's address, port
 8080 only), and before the reboot a plain request 200, the excluded request 200, the same attack under /r or
 in another parameter 403, the script tag 403, shop's level-2 request 200. Then a reboot with the IPsec tunnel
-to the second XGS 3300 up: ~~the box has given no answer on F1 since - no ping, no ssh, nothing on 443 or
-8080 - for more than three hours, and nothing on it could be read. The cause is not known yet.~~ the box
-booted completely - no panic, no new crash dump, every service started, the plugin's boot task run - but gave
-no answer over IP on F1 for 12 h 43 min: its address answered ARP, and ping, ssh, 443 and 8080 nothing, while
-another of its ports still answered the second XGS 3300 and pf logged no block on F1. A reboot from its web
-GUI at 13:34 UTC brought F1 back. The cause is not known. The plugin's only work at boot is one Apply, every
-step of it bounded by a timeout and run after the filter and ssh are set up; it ran the same way in that
-boot and in the three after it, which all answered on F1 again (below). ~~Its boot, times, cost of each
-level and package wait for the box to answer again.~~
+to the second XGS 3300 up: the box booted completely - no panic, no new crash dump, every service
+started, the plugin's boot task run - but gave no answer over IP on F1 for 12 h 43 min: its address
+answered ARP, and ping, ssh, 443 and 8080 nothing, while another of its ports still answered the
+second XGS 3300 and pf logged no block on F1. A reboot from its web GUI at 13:34 UTC brought F1
+back. The cause is not known. The plugin's only work at boot is one Apply, every step of it bounded
+by a timeout and run after the filter and ssh are set up; it ran the same way in that boot and in
+the three after it, which all answered on F1 again (below).
 
 On the XGS 136 again, on 2026-11-30 between 13:42 and 13:52 UTC, the box as that reboot left it:
 
@@ -474,7 +462,7 @@ On the XGS 136 again, on 2026-11-30 between 13:42 and 13:52 UTC, the box as that
   as before. make-package.sh said "commit unknown" there, and its SHA256 could not be built again (below);
 - the box put back as found after it; os-xgs-npu's verify.sh: 15 passed, 0 failed, 1 to look at.
 
-Two faults were found in that run, both fixed in this branch:
+Two faults were found in that run, both fixed in that branch:
 
 - **the install by hand left the settings' section at version 0.0.0** - `install/install.sh` did not run the
   model's migrations, which the package's post-install runs, so at the next boot OPNsense's migrations saved
@@ -490,7 +478,7 @@ On a FreeBSD 15.1 build machine with pkg 2.8.4, not an appliance, at 198eda5: bu
 one stamped with GitHub's UTC form of the date: commit 198eda572 and the same SHA256 all four times. The
 script before it, on the same tree: "commit unknown" and a new SHA256 at each build.
 
-Both fixes again on the boxes, on 2026-11-30, from this branch at 198eda5, each box from one without the
+Both fixes again on the boxes, on 2026-11-30, from that branch at 198eda5, each box from one without the
 plugin, Apache or the settings' section, the plugin's tree copied to it and `install/install.sh` run - on
 the second XGS 3300 between 14:09 and 14:13 UTC, on the XGS 136 between 16:02 and 16:05 UTC:
 
@@ -516,7 +504,7 @@ with no SA:
   saved at 00:52:34 UTC; the section at 1.0.0, no migration left; every answer as above;
 - the box put back as found after each; verify.sh 15, 0, 1 each time.
 
-**The first part** - on 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
+**The first part** - on 2026-11-20, from the branch of [#1](https://github.com/AbdelmonemAwad/os-modsecurity/pull/1), which became 1.0.0, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
 node 24:
 
 - **the Apply** - `tools/test-setup.py`, 238 checks: host names, wildcards and backends read as the model
@@ -568,8 +556,9 @@ node 24:
   first at a removal, nothing of the plugin left, OPNsense's packages kept, nothing done by the old package
   in an upgrade;
 - **the self-update** - `tools/test-self-update.py`, 45 checks, as os-blocklists has it;
-- **the strings** - `tools/check-strings.py`: each of the 137 strings the GUI shows is in `source.json`; 24
-  have their Arabic in opnsense-arabic already, the other 113 wait for it there;
+- **the strings** - `tools/check-strings.py`: each of the 137 strings the GUI showed then was in
+  `source.json`, 24 of them with their Arabic in opnsense-arabic (all 246 of the second part's have it,
+  above);
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), `php -l`,
   `py_compile` and pyflakes, `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright
   line; and, by hand, the page kit (kit).
@@ -591,10 +580,10 @@ SQL injection, a script tag and a path with `../` passed and were logged with ru
 with the ids; the rates above; and `pkg delete` of the two packages leaving nothing behind (`pkg
 autoremove` then takes apr, gdbm and yajl, which they brought).
 
-On the appliances and a plain OPNsense, the same day, after one review and one round of its fixes, from this
+On the appliances and a plain OPNsense, the same day, after one review and one round of its fixes, from that
 branch at 39122e2, as a user meets it - the second XGS 3300 (os-xgs-npu installed), the XGS 136 and a plain
-OPNsense in qemu without os-xgs-npu - in plain HTTP ~~(a test certificate for the TLS points waits)~~ (TLS below, on 2026-11-22), each box put
-back as found after it:
+OPNsense in qemu without os-xgs-npu - in plain HTTP (TLS below, on 2026-11-22), each box put back as found
+after it:
 
 - **the packages and the rules** - apache24 and ap24-mod_security from OPNsense's own repository (5 packages,
   mod_reqtimeout there); the Core Rule Set v4.25.2 installed by hand, its signature good by the pinned key and
@@ -604,9 +593,9 @@ back as found after it:
 - **one site, Detection only** - Apply 0.7 to 0.8 s, Apache running on F1's addresses alone; an SQL injection,
   a script tag and a `../` path answered and logged with 942100, 941100 and 930100; every audit record JSON,
   Authorization and Cookie masked;
-- **Blocking** - the three refused with 403 and a plain request 200; a host no site names 403 by the catch-all;
-  a 200 KiB form and a 13 MiB file 413; in Detection only ~~both 200~~ a plain form and an SQL injection in a
-  form 200, the 200 KiB form 413 and the 13 MiB file 500, as that lab measured them;
+- **Blocking** - the three refused with 403 and a plain request 200; a host no site names 403 by the
+  catch-all; a 200 KiB form and a 13 MiB file 413; in Detection only a plain form and an SQL
+  injection in a form 200, the 200 KiB form 413 and the 13 MiB file 500, as that lab measured them;
 - **two sites** - each its own record (920230 in shop's, not www's); a host name of another site refused at the
   save; a configuration Apache refuses: Apply refused ("config") and Apache left running the one before;
 - **the listeners** - a change of F1's address applied again and another interface's not; every address; no
@@ -642,54 +631,62 @@ configuration before kept and Apache answering on it, and a start that fails the
 with the configuration before; a certificate renewed in place in System: Trust served only after the daily
 check, which reloads Apache, config.xml unchanged.
 
-~~Not tested: TLS - a site's certificate, an HTTPS backend's checked against its name, a renewed certificate taken
-by the daily check (a test certificate waits); a paranoia level above 1 and its cost; false positives on real
-sites; the page in a browser; the second part on an appliance (above).~~
-
-Not tested: false positives on real sites; the page in a browser - its grids, the Exclude button clicked,
-the dialog's refusals, both themes and the Arabic page (its pictures are taken in one sitting at the end);
-a plain OPNsense for the second part and for TLS (the lab's virtual machines wait to be started, which needs
-administrator rights on the machine that hosts them); ~~on the XGS 136, a boot with the second part's
-configuration, its times, the cost of each level and the package (above)~~ run on 2026-11-30 (above). Not
-known: why the XGS 136's first boot with the second part's configuration, on 2026-11-30, left it without an
+Not tested: false positives on real sites; the page in a browser - its grids, the Exclude button
+clicked, the dialog's refusals, both themes and the Arabic page (its pictures are taken in one
+sitting at the end); a plain OPNsense for the second part and for TLS (the lab's virtual machines
+wait to be started, which needs administrator rights on the machine that hosts them). Not known: why
+the XGS 136's first boot with the second part's configuration, on 2026-11-30, left it without an
 answer on F1 for 12 h 43 min; the three boots after it, with the same configuration, did not.
-
-~~Not tested: anything on an appliance (above) - Apache itself has not read this configuration yet.~~
 
 ## Installation
 
-It is not in the OPNsense plugin repository, so there is no `pkg install os-modsecurity`.
+It is not in the OPNsense plugin repository, so there is no `pkg install os-modsecurity`. Install one of its
+signed [releases](https://github.com/AbdelmonemAwad/os-modsecurity/releases):
 
-**From XGS: Updates' Plugins tab**, with os-xgs-npu 0.2.0-alpha.1 or later: Install takes the latest
-release, checked against its signature, and runs its `install/install.sh` - 1.0.1 or later where Apache is
-not installed yet, as 1.0.0 stopped there. os-xgs-npu's own update installs it the same way.
+- **From XGS: Updates' Plugins tab**, with os-xgs-npu 0.2.0-alpha.1 or later: Install takes the latest
+  release only as signed with the project's release key, and runs its `install/install.sh` - 1.0.1 or later
+  where Apache is not installed yet, as 1.0.0 stopped there. os-xgs-npu's own update installs it the same
+  way.
+- **By hand**, anywhere else: take three files of the latest release - `os-modsecurity-<tag>.tar.gz`,
+  `release.json` and `release.json.sig` - and the release key's public half, `xgs-release-key-13ed7f86.pub`,
+  from this repository's `src/opnsense/scripts/modsecurity/release-keys/` (its fingerprint is on
+  [Is your copy official?](https://npuforge.org/official/#signed-releases)). In the folder that holds them,
+  as root:
 
-**From a checkout** of this repository, on the firewall, as root:
+  ```sh
+  openssl pkeyutl -verify -pubin -inkey xgs-release-key-13ed7f86.pub -rawin -in release.json -sigfile release.json.sig
+  sha256 os-modsecurity-<tag>.tar.gz
+  tar -xzf os-modsecurity-<tag>.tar.gz -C /root
+  sh /root/os-modsecurity-<tag>/install/install.sh
+  ```
 
-```sh
-sh install/install.sh
-```
+  Run the last two lines only when OpenSSL answers "Signature Verified Successfully" and `sha256` prints the
+  digest that `release.json` gives as `sha256` - the checks an update makes.
+- **From the release's package** - below.
 
-It installs OPNsense's packages `apache24` and `ap24-mod_security` when they are not there, and stops,
-with nothing of the plugin copied, when the firewall cannot install them from OPNsense's repository. It
-checks the PHP with `php -l` and the Python with `py_compile`
-before anything is copied, copies `src/` onto `/usr/local`, puts the page in the menu (`place-menu.sh`: XGS
-with os-xgs-npu, Services without), and stops Apache, or applies again where the plugin is on: no site is
-published until it is turned on in Settings and the Core Rule Set is installed. Safe to run again: the
-settings in config.xml and the Core Rule Set installed are kept.
+The installer installs OPNsense's packages `apache24` and `ap24-mod_security` when they are not
+there, and stops, with nothing of the plugin copied, when the firewall cannot install them from
+OPNsense's repository. It checks the PHP with `php -l` and the Python with `py_compile` before
+anything is copied, copies `src/` onto `/usr/local`, puts the page in the menu (`place-menu.sh`: XGS
+with os-xgs-npu, Services without), and stops Apache, or applies again where the plugin is on: no
+site is published until it is turned on in Settings and the Core Rule Set is installed. Safe to run
+again: the settings in config.xml and the Core Rule Set installed are kept.
 
-`sh install/uninstall.sh` stops Apache and removes the plugin's files, its menu entry and everything it
-wrote: Apache's configuration and the certificates exported for it, the Core Rule Set, its logs and what it
-last did. The settings stay in config.xml. `apache24` and `ap24-mod_security` go too when
-`install/install.sh` installed them and no other package needs them, and stay otherwise; so do the packages
-pkg brought with them then (apr, gdbm, yajl) - each once nothing else needs it, and only where it was not
-there before and no one installed it by name since.
+The `install/uninstall.sh` of the tree installed, `sh
+/root/os-modsecurity-<tag>/install/uninstall.sh`, stops Apache and removes the plugin's files, its
+menu entry and everything it wrote: Apache's configuration and the certificates exported for it, the
+Core Rule Set, its logs and what it last did. The settings stay in config.xml. `apache24` and
+`ap24-mod_security` go too when `install/install.sh` installed them and no other package needs them,
+and stay otherwise; so do the packages pkg brought with them then (apr, gdbm, yajl) - each once
+nothing else needs it, and only where it was not there before and no one installed it by name since.
 
-**From a package**: `tools/make-package.sh` builds it on a firewall, and
-`release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does. `pkg add` takes a
-package file's dependencies only from the file's own folder, never from OPNsense's repository: where Apache
-is not installed, it stops at "Missing dependency 'ap24-mod_security'" and installs nothing. So the two
-packages come first, as make-package.sh says when it ends:
+**From the release's package**, `os-modsecurity-<version>.pkg`, which `release.yml` builds in a
+FreeBSD virtual machine for each release, as os-blocklists does. The release key does not sign the
+package; GitHub signs it as a file of the release, and `gh release verify-asset <tag>
+os-modsecurity-<version>.pkg -R AbdelmonemAwad/os-modsecurity` checks it. `pkg add` takes a package
+file's dependencies only from the file's own folder, never from OPNsense's repository: where Apache
+is not installed, it stops at "Missing dependency 'ap24-mod_security'" and installs nothing. So the
+two packages come first, as make-package.sh says when it ends:
 
 ```sh
 pkg install apache24 ap24-mod_security
@@ -697,6 +694,12 @@ pkg add ./os-modsecurity-<version>.pkg
 ```
 
 `pkg delete os-modsecurity` leaves the two packages installed.
+
+### Building from main (development, unsigned)
+
+`main` is not a release, and nothing signs it. To try it, from a checkout of this repository, on the
+firewall, as root: `sh install/install.sh`, removed again by `sh install/uninstall.sh`; or build a package
+from the checkout with `tools/make-package.sh`, which ends by naming the two packages to install first.
 
 ## Updates
 
