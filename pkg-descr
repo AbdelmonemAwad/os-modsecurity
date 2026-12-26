@@ -23,8 +23,19 @@ Plugin Changelog
 
 1.0.4
 
-* Self-check at boot and after updates, and a warning where Apache's next
-  start would fail
+* A self-check at boot and after every update of OPNsense or of the
+  plugin: what an Apply would write goes through Apache's own test. An
+  update of Apache or of ModSecurity that would leave the sites down at
+  the next restart is said in the log and in OPNsense's status before it
+* A running Apache goes on with what it loaded, and where Apache is down
+  a later look that passes starts it
+* A renewed certificate is tested before the reload that takes it: a
+  configuration that Apache refuses at a reload ended it
+* What the self-check cannot look at for a while, as in the middle of an
+  update, is looked at again an hour later; after three hours of that it
+  has failed
+* Comments only: how a release is signed, said in the code's own terms
+  in self-update.py
 
 1.0.3
 
