@@ -21,6 +21,11 @@ rule.
 Plugin Changelog
 ================
 
+1.0.4
+
+* Self-check at boot and after updates, and a warning where Apache's next
+  start would fail
+
 1.0.3
 
 * Every source file names where it comes from and carries the project's
