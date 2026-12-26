@@ -1,0 +1,263 @@
+{
+ "kit": 1,
+ "opnsense": [
+  {
+   "entry": "/usr/local/etc/inc/config.inc",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/etc/inc/interfaces.inc",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/etc/inc/util.inc",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/etc/rc.configure_plugins",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/etc/rc.d/configd",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/mvc/app/views/layout_partials/base_dialog.volt",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/mvc/script/run_migrations.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/scripts/firmware/register.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiControllerBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiControllerBase::searchRecordsetBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::addBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::delBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::getBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::getModel",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::searchBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::setBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::toggleBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\BaseModel",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\BaseModel::performValidation",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\ArrayField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\BooleanField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\CSVListField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\CertificateField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\DescriptionField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\HostnameField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\IntegerField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\InterfaceField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\ModelRelationField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\OptionField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\TextField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController::getForm",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController::indexAction",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\Messages\\Message",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\UserException",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Backend",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Backend::configdRun",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::getInstance",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::lock",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::object",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Config::unlock",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "configd_run",
+   "part": null,
+   "section": "functions"
+  },
+  {
+   "entry": "interfaces_addresses",
+   "part": null,
+   "section": "functions"
+  },
+  {
+   "entry": "plugins_argument_map",
+   "part": null,
+   "section": "functions"
+  }
+ ],
+ "own": [
+  "/usr/local/etc/cron.d/modsecurity-selfcheck",
+  "/usr/local/etc/rc.syshook.d/start/50-modsecurity-selfcheck",
+  "/usr/local/etc/rc.syshook.d/update/50-modsecurity-selfcheck",
+  "/usr/local/opnsense/mvc/app/library/OPNsense/System/Status/ModSecuritySelfCheckStatus.php",
+  "/usr/local/opnsense/scripts/modsecurity/selfcheck.py",
+  "/usr/local/opnsense/scripts/modsecurity/selfcheck_core.py",
+  "/usr/local/opnsense/scripts/modsecurity/selfcheck_data.json",
+  "/usr/local/opnsense/scripts/modsecurity/selfcheck_probe.php",
+  "/usr/local/opnsense/service/conf/actions.d/actions_modsecurity.conf"
+ ],
+ "parts": {
+  "start": "Apache's next start"
+ },
+ "plugin": "os-modsecurity",
+ "record": "/var/db/os-modsecurity/selfcheck.json",
+ "services": true,
+ "state_dir": "/var/db/os-modsecurity",
+ "tag": "modsecurity",
+ "title": "Web Application Firewall",
+ "warn": [
+  "start"
+ ]
+}

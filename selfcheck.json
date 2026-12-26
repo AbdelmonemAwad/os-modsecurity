@@ -1,0 +1,21 @@
+{
+ "selfcheck": 1,
+ "plugin": "os-modsecurity",
+ "scripts": "modsecurity",
+ "tag": "modsecurity",
+ "title": "Web Application Firewall",
+ "location": "/ui/modsecurity",
+ "status": "ModSecuritySelfCheck",
+ "parts": {
+  "start": {
+   "name": "Apache's next start",
+   "label": "Apache's next start",
+   "warn": true,
+   "off": "Nothing is stopped: an Apache that runs goes on with what it has loaded, and the sites with it. Each Apply and each renewed certificate is tested with httpd -t before Apache is given it, and where Apache does not survive the reload all the same, the files before are put back and it is started with them again - with the new ones where those do not start, as after an update that moved a module they name - and stays stopped where neither does, which the page says. But once it is stopped, as at a reboot, the sites are not reachable through the firewall until a later check passes. Apache is then started, where it does not run.",
+   "looks": "Whether an Apply would start Apache now: what it would write, written beside the plugin's own configuration and taken away again, given to Apache's own test (httpd -t), with Apache, its modules and ModSecurity's where the packages lay them down."
+  }
+ },
+ "contract": {},
+ "skip": [],
+ "models": []
+}
