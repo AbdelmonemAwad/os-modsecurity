@@ -25,7 +25,7 @@ how it is checked, and its install.
 
 WHERE IT COMES FROM (settled point 3a). The Core Rule Set publishes each release on GitHub with a PGP
 signature by its project's key, fingerprint 3600 6F0E 0BA1 6783 2158 8211 38EE ACA1 AB8A 6E72. No firewall
-checks that signature itself: OPNsense installs no gpg. The owner's private signing repository fetches
+checks that signature itself: OPNsense installs no gpg. The project's private signing repository fetches
 each release, checks its signature with gpg against that fingerprint, and republishes the release's
 minimal archive as a release of this plugin's repository, tagged crs-<version> and never marked its latest
 (self-update.py follows the latest): three files - the archive; crs.json, format 1, its keys sorted as
