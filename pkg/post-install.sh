@@ -64,3 +64,12 @@ xgs)	echo "Web Application Firewall installed: the page is at XGS > Web Applicat
 own)	echo "Web Application Firewall installed: the page is at Services > Web Application Firewall${STATE}" ;;
 *)	echo "Web Application Firewall installed${STATE}; its menu file was not written: run /usr/local/opnsense/scripts/modsecurity/place-menu.sh" ;;
 esac
+
+# selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+# The self-check (selfcheck.py), as after every install or update of the plugin. pkg is still in its
+# transaction here, so it is started detached and waits (--wait) until pkg and OPNsense's firmware run have
+# ended. install/install.sh runs the same.
+if [ -x /usr/local/opnsense/scripts/modsecurity/selfcheck.py ]; then
+	/usr/sbin/daemon -f /usr/local/opnsense/scripts/modsecurity/selfcheck.py --after install --wait > /dev/null 2>&1 || true
+fi
+# selfcheck: end

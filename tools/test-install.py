@@ -14,8 +14,8 @@ temporary root.
 As the family's other tests of the kind: the scripts are run with sh from a copy of the repository in
 which their absolute paths are moved into the temporary root - /usr/local, /var/db/os-modsecurity,
 /var/log/modsecurity, /var/tmp/os-modsecurity, /var/run/modsecurity, PHP's /var/lib/php/tmp and
-/var/lib/php/cache, the caches in /tmp, /conf/config.xml, /bin/pkill, /etc/rc.subr - and stand-ins answer
-for what only a firewall has: service, configctl, pkill, pkg, httpd and rc.subr, each writing down how it was
+/var/lib/php/cache, the caches in /tmp, /conf/config.xml, /bin/pkill, /usr/sbin/daemon, /etc/rc.subr - and stand-ins answer
+for what only a firewall has: service, configctl, pkill, daemon, pkg, httpd and rc.subr, each writing down how it was
 called (pkill kills nothing here). What FreeBSD does otherwise is bridged in the copy: BSD's `cp -R dir/`
 copies what dir holds, written `dir/.` for GNU's cp; BSD's `mktemp -t prefix` takes a prefix, which a
 stand-in gives GNU's mktemp; and install's -o root -g wheel, which a test run by anyone cannot take, is left
@@ -129,7 +129,7 @@ class Box:
             # a path where one starts, not one inside another (/var/lib/php/tmp/ holds /tmp/ too)
             text = re.sub(r'(?<![\w/.-])(/usr/local/|/var/lib/php/tmp/|/var/lib/php/cache|/tmp/opnsense_|'
                           r'/var/db/os-modsecurity|/var/log/modsecurity|/var/tmp/os-modsecurity|/var/run/modsecurity|'
-                          r'/conf/config\.xml|/bin/pkill|/etc/rc\.subr)',
+                          r'/conf/config\.xml|/bin/pkill|/usr/sbin/daemon\b|/etc/rc\.subr)',
                           lambda m: self.fake + m.group(1), text)
             text = text.replace('cp -R "${HERE}/src/" ', 'cp -R "${HERE}/src/." ')
             with open(path, 'w', encoding='utf-8', newline='\n') as handle:
@@ -150,6 +150,7 @@ class Box:
                                      'mod': self.fake + '/usr/local/lib/mod_security2.so'})
         os.makedirs(self.fake + '/bin')
         self.write(self.fake + '/bin/pkill', '#!/bin/sh\necho "pkill $*" >> %s\nexit 1\n' % log, 0o755)
+        self.write(self.fake + '/usr/sbin/daemon', '#!/bin/sh\necho "daemon $*" >> %s\n' % log, 0o755)
         self.write(self.fake + '/etc/rc.subr', RC_SUBR)
         os.makedirs(self.fake + '/conf')
         os.makedirs(self.fake + '/var/run')
@@ -331,8 +332,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check('install.sh: every file of src/ laid down, and nothing else', laid, source_files())
     check('install.sh: the menu file placed, the caches cleared', (box.read(MENU), box.there(CACHES)), (menu_own, []))
     check('install.sh: the page as PHP compiled it thrown away, no other page\'s', box.there(COMPILED + [OTHER]), [OTHER])
-    check('install.sh, off: configd restarted, then Apache stopped, the hook there',
-          box.called('service') + box.called('configctl'), ['service configd restart', 'configctl modsecurity stop hook=yes'])
+    check('install.sh, off: configd restarted, then Apache stopped, the hook there; the self-check started',
+          box.called('service') + box.called('configctl') + box.called('daemon'),
+          ['service configd restart', 'configctl modsecurity stop hook=yes',
+           'daemon -f %s/usr/local/opnsense/scripts/modsecurity/selfcheck.py --after install --wait' % box.fake])
     check('install.sh: the model\'s migrations run once the model is laid down, this model\'s only, before the Apply - '
           'as the package\'s post-install, so no boot saves config.xml for them',
           [c for c in box.called() if c.startswith(('service', 'run_migrations', 'configctl'))],
@@ -430,6 +433,9 @@ with tempfile.TemporaryDirectory() as tmp:
     box.forget()
     rc, out = box.run('install/uninstall.sh')
     calls = box.called()
+    check('uninstall.sh: a self-check still running stopped (the self-check kit\'s block)',
+          [c for c in calls if '/selfcheck' in c], ['pkill -f %s/usr/local/opnsense/scripts/[m]odsecurity/selfcheck' % box.fake])
+    calls = [c for c in calls if '/selfcheck' not in c]
     check('uninstall.sh: Apache stopped first, while the hook is there, then one the rc script did not find',
           calls[:2], ['rc.d modsecurity onestop hook=yes', 'pkill -f httpd -f %s/usr/local/etc/[o]s-modsecurity/' % box.fake])
     check('uninstall.sh: nothing of the plugin left - files, menu, configuration, Core Rule Set, certificates, logs, state, '
@@ -579,9 +585,11 @@ with tempfile.TemporaryDirectory() as tmp:
     check('post-deinstall.sh, then pkg\'s directories: nothing of the plugin left - the menu file, Python\'s caches, the '
           'configuration, the Core Rule Set, the certificates, the logs, the state, the pid file, the compiled page',
           box.plugin_files(), [])
-    check('post-deinstall.sh: configd told, said', (box.called(), out.strip().splitlines()[-1]),
-          (['service configd restart'], 'Web Application Firewall removed; its settings stay in config.xml, and apache24 and '
-                                        'ap24-mod_security stay installed'))
+    check('post-deinstall.sh: a self-check still waiting stopped first, configd told, said',
+          (box.called(), out.strip().splitlines()[-1]),
+          (['pkill -f %s/usr/local/opnsense/scripts/[m]odsecurity/selfcheck' % box.fake, 'service configd restart'],
+           'Web Application Firewall removed; its settings stay in config.xml, and apache24 and ap24-mod_security stay '
+           'installed'))
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)

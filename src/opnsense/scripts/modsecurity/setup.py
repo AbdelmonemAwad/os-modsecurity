@@ -29,8 +29,10 @@ instance - its pid file /var/run/modsecurity.pid - never the apache24 package's 
 Apache reads it, `httpd -t` tests it: what it refuses is put back as it was, and Apache goes on with what
 it had. `httpd -t` parses; it does not bind or load a certificate. So the files before - the two and the
 certificates - are kept until Apache runs the new ones: a graceful restart Apache does not survive (a port
-another program holds) puts them back and starts Apache with them again; a start that fails puts them
-back and leaves Apache stopped, as it was. A setting that cannot be served is refused and said, never
+another program holds) puts them back and starts Apache with them again, or with the new ones where those do
+not start; where neither does, and where Apache was not running and its start fails, they are in place and
+Apache is stopped. The self-check asks whether an Apply would start Apache now by the same steps, in a
+directory of its own (trial()). A setting that cannot be served is refused and said, never
 changed: the web GUI on a port chosen here (settled point 8a: how to move the GUI is said, and the plugin
 never moves it), no Core Rule Set, no address to listen on, one port for both kinds. A site that fails
 its checks (common.check_sites) is left out and named.
@@ -50,6 +52,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -114,6 +117,12 @@ MESSAGES = {
     'certificate': "a site's certificate is not in System: Trust with its private key",
     'sameport': 'HTTP and HTTPS need a port each',
 }
+# those its owner corrects: the page names them. Corrected there - the rules installed, another port or certificate
+# chosen - the Apply that takes it starts Apache; corrected elsewhere in OPNsense - the web GUI's port moved, the
+# certificate put back in System: Trust - an Apply on the page does, or the next boot's.
+SETTINGS = ('norules', 'gui', 'certificate', 'sameport')
+# an Apply's answer on the page, which a renewal that fails writes over and the next that succeeds puts back
+ANSWER = ('at', 'status', 'state', 'code', 'detail', 'message', 'listen')
 
 
 def paths():
@@ -147,6 +156,11 @@ def render(name, context, templates=None):
 def security2():
     """ModSecurity's module where the package laid it down, or None."""
     return next((path for path in common.SECURITY2 if os.path.isfile(path)), None)
+
+
+def packaged():
+    """Whether Apache, the program its logs go through and ModSecurity's module are where the packages lay them."""
+    return os.path.isfile(common.HTTPD) and security2() is not None and os.path.isfile(common.ROTATELOGS)
 
 
 def modules(needed):
@@ -302,7 +316,7 @@ def path_operator(path):
 def plan(root, conf, entries, listen_found=None, run=subprocess.run):
     """Everything Apply needs before it writes: a dict of the facts, or Refused when a setting cannot be
     served. listen_found: the addresses, where the caller has them already."""
-    if not os.path.isfile(common.HTTPD) or security2() is None or not os.path.isfile(common.ROTATELOGS):
+    if not packaged():
         raise Refused('packages')
     crs = crs_installed()
     if crs is None:
@@ -362,11 +376,12 @@ def context(facts, sites):
     }
 
 
-def configuration(facts, conf, certs):
-    """(the context, {path: text}) of the two files Apply writes."""
+def configuration(facts, conf, certs, folder=None):
+    """(the context, {path: text}) of the two files Apply writes; in folder where one is given (trial())."""
     ctx = context(facts, site_context(facts['usable'], conf, certs))
-    p = paths()
-    return ctx, {p['conf']: render('httpd.conf', ctx), p['msconf']: render('modsecurity.conf', ctx)}
+    folder = ctx['etc'] = folder or ctx['etc']
+    return ctx, {folder + '/httpd.conf': render('httpd.conf', ctx),
+                 folder + '/modsecurity.conf': render('modsecurity.conf', ctx)}
 
 
 def certificate_files(root, usable, folder):
@@ -412,7 +427,32 @@ def httpd_test(conf_path, run=subprocess.run):
     except (OSError, subprocess.TimeoutExpired) as error:
         return False, str(error)
     said = ' '.join(((done.stderr or '') + ' ' + (done.stdout or '')).split())
+    if done.returncode < 0:
+        said = ('httpd was ended by signal %d %s' % (-done.returncode, said)).strip()
     return done.returncode == 0, said[:600]
+
+
+def trial(config=None, run=subprocess.run, listen_found=None):
+    """Whether an Apply would start Apache now, for the self-check: '' where Apache takes what the Apply would
+    write, and where a setting stops the Apply before Apache is asked (the page says which); else why not, in
+    Apache's words or by what the packages no longer have. All of it is written to a directory only root reads
+    and taken away again: the files of the last Apply, and the Apache that runs, stay as they are."""
+    root = common.read_root(config)
+    conf = common.general(root)
+    os.makedirs(common.ETC, exist_ok=True)
+    folder = tempfile.mkdtemp(prefix='trial.', dir=common.ETC)
+    try:
+        facts = plan(root, conf, common.sites(root), listen_found, run)
+        certs, files = certificate_files(root, facts['usable'], folder + '/certs')
+        files.update(configuration(facts, conf, certs, folder)[1])
+        put(files)
+        passed, said = httpd_test(folder + '/httpd.conf', run)
+        return '' if passed else said.replace(folder, common.ETC) or 'no reason given'
+    except Refused as refused:
+        return {'packages': "httpd, rotatelogs or ModSecurity's module is not where the packages lay them down",
+                'module': '%s (%s)' % (MESSAGES['module'], refused.detail)}.get(refused.code, '')
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def ours(pid):
@@ -442,11 +482,14 @@ def running_pid():
 
 
 def rc(action, run=subprocess.run):
-    """The plugin's rc script, with the "one" prefix: config.xml decides whether Apache runs, not rc.conf."""
+    """The plugin's rc script, with the "one" prefix: config.xml decides whether Apache runs, not rc.conf.
+    (Its exit code - None where it did not end within its minute, and what it began may go on - what it said.)"""
     try:
         done = run([common.RC, 'one' + action], capture_output=True, text=True, timeout=60, check=False)
         return done.returncode, ' '.join(((done.stdout or '') + ' ' + (done.stderr or '')).split())[:600]
-    except (OSError, subprocess.TimeoutExpired) as error:
+    except subprocess.TimeoutExpired as error:
+        return None, str(error)
+    except OSError as error:
         return 1, str(error)
 
 
@@ -534,8 +577,13 @@ def wait_gone(run=subprocess.run, sleep=time.sleep):
 def take(previous, run=subprocess.run, sleep=time.sleep):
     """Apache given the files just written - reloaded where it runs, else started - and the files before
     (previous, from put()) put back where it does not run them: (how it ended, what Apache said).
-    'reloaded', 'started'; 'restored': it did not survive the reload, and the files before, put back, run
-    again; 'stopped': it did not survive the reload, and the files before did not start either;
+    'reloaded', 'started' - after a reload it did not survive too, where the start with the files before
+    failed: an update of Apache's packages moved a module they name, and httpd -t took the new ones as the
+    packages are now; 'restored': it did not survive the reload, and the files before, put back, run
+    again - or the rc script refused the reload and told Apache nothing, which never left them; 'stopped': it
+    did not survive the reload, and neither the files before nor the new ones started, the files before in
+    place - the new ones not tried where the start with the files before is not known to have ended, whose
+    late pid would be taken for theirs, or where one of them could not be put in place again;
     'notstarted': it did not start, the files before are put back and Apache is stopped, as it was - an
     older configuration Apache was not running is never started in its place: it would publish what was
     stopped since, sites taken away or the plugin turned off."""
@@ -544,15 +592,31 @@ def take(previous, run=subprocess.run, sleep=time.sleep):
     if pid:
         code, out = rc('reload', run)
         if wait_reloaded(pid, mark, sleep):
+            if code != 0 and not RESUMED.search(log_since(mark)):
+                put_back(previous)
+                return 'restored', out
             return 'reloaded', ''
         said = said_since(mark) or out
-        put_back(previous)
+        new = put_back(previous)
         wait_gone(run, sleep)
         mark = log_mark()
         code, out = rc('start', run)
         if wait_started(mark, code == 0, sleep):
             return 'restored', said
-        return 'stopped', '%s; %s' % (said, said_since(mark) or out)
+        said = '%s; %s' % (said, said_since(mark) or out)
+        ended = code or ENDING.search(log_since(mark))
+        rc('stop', run)
+        if ended and len(new) == len(previous):
+            put_back(new)
+            if stands(new):
+                mark = log_mark()
+                code, out = rc('start', run)
+                if wait_started(mark, code == 0, sleep):
+                    return 'started', ''
+                said = '%s; %s' % (said, said_since(mark) or out)
+                rc('stop', run)
+            put_back(previous)
+        return 'stopped', said
     code, out = rc('start', run)
     if wait_started(mark, code == 0, sleep):
         return 'started', ''
@@ -562,6 +626,14 @@ def take(previous, run=subprocess.run, sleep=time.sleep):
     return 'notstarted', said
 
 
+def standing(path):
+    """What a file is now, for put_back(): (its bytes, its mode), or None where there is none."""
+    if not os.path.isfile(path):
+        return None
+    with open(path, 'rb') as handle:
+        return handle.read(), stat.S_IMODE(os.stat(path).st_mode)
+
+
 def put(files):
     """The files written - {path: text} at 0644, or {path: (text, mode)} - and what each was before, to be
     put back: {path: (bytes, mode) or None}. Where one cannot be written, those written are put back first."""
@@ -569,10 +641,7 @@ def put(files):
     try:
         for path, item in files.items():
             data, mode = item if isinstance(item, tuple) else (item, 0o644)
-            previous[path] = None
-            if os.path.isfile(path):
-                with open(path, 'rb') as handle:
-                    previous[path] = (handle.read(), stat.S_IMODE(os.stat(path).st_mode))
+            previous[path] = standing(path)
             common.write_file(path, data, mode)
     except OSError:
         put_back(previous)
@@ -581,7 +650,14 @@ def put(files):
 
 
 def put_back(previous):
+    """The files as they were before: what stood in their place, to be put back in turn - without one that
+    could not be read."""
+    stood = {}
     for path, item in previous.items():
+        try:
+            stood[path] = standing(path)
+        except OSError:
+            pass
         try:
             if item is None:
                 if os.path.lexists(path):
@@ -590,6 +666,15 @@ def put_back(previous):
                 common.write_file(path, item[0], item[1])
         except OSError:
             pass
+    return stood
+
+
+def stands(files):
+    """Whether every file is what put_back() was given for it."""
+    try:
+        return all(standing(path) == item for path, item in files.items())
+    except OSError:
+        return False
 
 
 def folders():
@@ -718,11 +803,16 @@ def renewed(config=None, run=subprocess.run, sleep=time.sleep):
     """The certificates Apache serves, as System: Trust has them now - each day, by cron.d (setup.py daily).
     OPNsense calls no plugin when a certificate changes, and os-acme-client renews its certificates in place:
     each one the running configuration names (certs/<refid>.crt) whose text or key System: Trust now gives
-    otherwise is written again under its name, and Apache reloaded gracefully to take it, as an Apply would.
-    Nothing else of the configuration is written, so a setting saved and not applied still waits for Apply.
-    Where Apache does not survive the reload, the certificates before are put back and Apache started with
-    them again (take()). Its answer {'status', 'renewed': [refid, ...]} joins the last Apply's when it did
-    anything; nothing is done while the plugin is off or Apache is not running - its next start is an Apply,
+    otherwise is written again under its name, and Apache reloaded gracefully to take it, as an Apply would:
+    once `httpd -t` takes the configuration with it. Where it does not - an update of Apache's packages since the
+    last Apply - the certificates before are put back and Apache goes on with what it has loaded: a reload would end
+    it. Nor is any written while a file of those packages is away: `httpd -t` does not start the program the
+    logs go through, and a reload without it ends Apache too. Nothing else of the configuration is written, so
+    a setting saved and not applied still waits for Apply. Where Apache does not survive the reload, the
+    certificates before are put back and Apache started with them again, or with the renewed ones where it does
+    not start with those (take()). Its answer {'status', 'renewed': [refid, ...]} joins the last Apply's when
+    it did anything: a failure takes the place of the Apply's own words, which the next renewal that succeeds
+    puts back. Nothing is done while the plugin is off or Apache is not running: its next start is an Apply,
     which exports them all."""
     p = paths()
     os.makedirs(common.STATE, exist_ok=True)
@@ -754,16 +844,36 @@ def renewed(config=None, run=subprocess.run, sleep=time.sleep):
         if not files:
             return {'status': 'ok', 'renewed': []}
         record = common.read_json(p['apply'])
+        previous = None
         try:
-            previous = put(files)
+            if packaged():
+                previous = put(files)
         except OSError as error:
             result = {'status': 'failed', 'code': 'write', 'detail': str(error), 'renewed': [],
                       'message': 'a renewed certificate could not be written (%s); Apache was left as it was' % error}
         else:
-            ended, said = take(previous, run, sleep)
-            if ended in ('reloaded', 'started'):
+            passed, said = httpd_test(p['conf'], run) if previous is not None else (False, '')
+            if passed:
+                ended, said = take(previous, run, sleep)
+            elif previous is not None:
+                put_back(previous)
+                ended = 'refused'
+            else:
+                ended = 'packages'
+            if ended == 'packages':
+                result = {'status': 'failed', 'state': 'running', 'code': 'packages', 'detail': '', 'renewed': [],
+                          'message': MESSAGES['packages'] + '; Apache was left as it was, with the certificates before'}
+            elif ended == 'refused':
+                result = {'status': 'failed', 'state': 'running', 'code': 'config', 'detail': said, 'renewed': [],
+                          'message': 'Apache refused the configuration with the renewed certificates (%s); the ones '
+                          'before are kept, and Apache was left as it was' % said}
+            elif ended in ('reloaded', 'started'):
                 result = {'status': 'ok', 'renewed': names,
                           'message': 'Apache reloaded with the certificates renewed in System: Trust'}
+                if isinstance(record.get('applied'), dict):
+                    for k in ANSWER:
+                        record.pop(k, None)
+                    record.update(record.pop('applied'))
                 record.update({'renewed': names, 'renewed_at': int(time.time())})
             elif ended == 'restored':
                 result = {'status': 'failed', 'state': 'running', 'code': 'restored', 'detail': said, 'renewed': [],
@@ -773,6 +883,7 @@ def renewed(config=None, run=subprocess.run, sleep=time.sleep):
                 result = {'status': 'failed', 'state': 'stopped', 'code': 'start', 'detail': said, 'renewed': [],
                           'listen': [], 'message': 'Apache did not run with the renewed certificates: ' + said}
         if result['status'] == 'failed':
+            record.setdefault('applied', {k: record[k] for k in ANSWER if k in record})
             record.update({k: result.get(k, '') for k in ('status', 'state', 'code', 'detail', 'message')})
             record['listen'] = result.get('listen', record.get('listen', []))
             record['at'] = int(time.time())

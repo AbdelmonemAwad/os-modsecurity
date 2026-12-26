@@ -126,10 +126,11 @@ installed), one page, off by default:
   site; a switch per site to pass the backend's own name instead is for the plan's next part. A
   certificate renewed in System: Trust - os-acme-client renews them in place, and OPNsense tells no plugin -
   is served from the next Apply, or within a day without one: each day at 04:17 the certificates Apache
-  serves are compared with System: Trust's, and one renewed is written again and Apache reloaded gracefully
-  with it, nothing else of its configuration changed, so a setting saved and not applied still waits for
-  Apply. To take it at once, an ACME automation or System: Settings: Cron can run the configd action "Apply
-  the Web Application Firewall's settings".
+  serves are compared with System: Trust's, and one renewed is written again and - once Apache's own test
+  takes the configuration with it - Apache reloaded gracefully with it, nothing else of its configuration
+  changed, so a setting saved and not applied still waits for Apply. One Apache did not take is said on the
+  page until a later one is taken, or until the next Apply. To take it at once, an ACME automation or
+  System: Settings: Cron can run the configd action "Apply the Web Application Firewall's settings".
 - **where Apache listens** - Settings' Listen interfaces' addresses, as OPNsense's web GUI takes its own
   (followed when one gets a new address), or every address; an HTTP port (80) and an HTTPS port (443). A
   port the web GUI holds where Apache would listen is refused, never taken, and the page says how to move
@@ -151,9 +152,11 @@ installed), one page, off by default:
   `httpd -t` does not bind a port or load a certificate, so the files before - the configuration and the
   certificates it names - are kept until Apache runs the new ones: a graceful restart Apache does not survive
   (a port another program holds) puts them back and starts Apache with them again, and the page says the one
-  before runs again; a start that fails puts them back and leaves Apache stopped, as it was. A reload is
-  waited for until Apache's own log says it is done, 30 seconds at most. A site that cannot be served - a
-  certificate without its key, no port for its kind - is left out, named on the page with its reason.
+  before runs again; where those do not start, as after an update of Apache's packages that moved a module
+  they name, Apache is started with the new ones; where neither starts, and where Apache was not running and
+  its start fails, the files before are in place and Apache is stopped. A reload is waited for until Apache's
+  own log says it is done, 30 seconds at most. A site that cannot be served - a certificate without its key,
+  no port for its kind - is left out, named on the page with its reason.
 - **System: Services** lists it while it is on; it starts at boot while it is on.
 
 A backend receives each request with the host name the browser asked for, `X-Forwarded-Proto` (`http` or
@@ -714,6 +717,34 @@ the plugin's own daily follow of its line takes them ([Where the rules come from
 ## Where it fits
 
 It is one part of the [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) project, which puts OPNsense on Sophos XGS hardware, and works the way its other plugins do: changes by pull request, a release installed from **XGS: Updates**, its Arabic in [opnsense-arabic](https://github.com/AbdelmonemAwad/opnsense-arabic)'s catalogue. It installs the same on a plain OPNsense. os-nginx and its NAXSI are left as they are.
+
+<!-- selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json -->
+
+## Self-check
+
+At boot, after every update of OPNsense and after every install or update of the plugin, Web Application Firewall looks at
+what it relies on in OPNsense as it is on this firewall now: the files, classes, methods, configd actions and
+templates its `contract.json` names, and what its own checks read (`configctl modsecurity selfcheck` runs it by
+hand). Where something no longer holds, nothing is switched off: the plugin goes on, and OPNsense's
+status, the bell in its header, names the part that needs attention, where it is in use, until a later check
+passes again: within the hour, at the next boot or after the next update. Each failed check of a part in use is
+an error line in the system log under `modsecurity`, which os-xgs-npu's problem reporter sends, keeps or leaves as
+its owner chose.
+
+| Part | Where a check of it fails | What it looks at |
+|---|---|---|
+| Apache's next start | Nothing is stopped: an Apache that runs goes on with what it has loaded, and the sites with it. Each Apply and each renewed certificate is tested with httpd -t before Apache is given it, and where Apache does not survive the reload all the same, the files before are put back and it is started with them again - with the new ones where those do not start, as after an update that moved a module they name - and stays stopped where neither does, which the page says. But once it is stopped, as at a reboot, the sites are not reachable through the firewall until a later check passes. Apache is then started, where it does not run. | Whether an Apply would start Apache now: what it would write, written beside the plugin's own configuration and taken away again, given to Apache's own test (httpd -t), with Apache, its modules and ModSecurity's where the packages lay them down. |
+
+What cannot be looked at for a while - a library of PHP's or Python's left out in the middle of an
+update, the firewall short of memory or room - is no failure: every part stays as it is,
+a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
+with the library still left out, has failed.
+
+The self-checks of all the plugins installed look one after another, never all at once. The record of the
+last one is `/var/db/os-modsecurity/selfcheck.json`. It cannot see what no file and no command shows: how OPNsense
+behaves with real traffic.
+
+<!-- selfcheck: end -->
 
 ## Licence
 

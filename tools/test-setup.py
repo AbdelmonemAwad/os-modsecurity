@@ -23,7 +23,8 @@ of config.xml in it that is not checked; Apply's way: off - Apache stopped; refu
 was and why said, by a code the page translates; tested by Apache, and put back when Apache refuses it;
 started or reloaded - a reload waited for until Apache's log says it is done - and, when Apache does not run
 it, the files before put back with the certificates they name: run again after a reload Apache did not
-survive, left stopped after a start that failed; the log files pruned after OPNsense's days;
+survive, the new ones started where those do not start, left stopped after a start that failed; the log files
+pruned after OPNsense's days;
 listen.php's addresses; the page's status in each of its states; and the second part: an exclusion's rule
 ids, a site's further content types and body limits read as the model reads them (cases.json), each site's
 methods, content types and limits, the exclusions given to Apache and those left out with their reasons, and
@@ -569,7 +570,10 @@ def run(args, **kwargs):
     return answers.get(key, Done())
 
 
+# after_start: the pid Apache starts with; None - it says in its log why it ends; 'refused' - the command fails, as
+# where a module cannot be loaded; 'silent' - neither a pid nor a word; 'hangs' - the command does not come back.
 alive = {'pid': None, 'after_start': None, 'after_reload': 'same'}
+REFUSED = 'httpd: Syntax error on line 30: Cannot load the module: No such file or directory'
 
 
 def fake_running():
@@ -594,10 +598,15 @@ NOBIND = ('[core:emerg] [pid 4242:tid 1] (48)Address already in use: AH00072: ma
 def fake_run(args, **kwargs):
     done = run(args, **kwargs)
     if args[0] == common.RC and args[1] == 'onestart':
-        alive['pid'] = alive['after_start']
-        if alive['pid'] is None:
+        how = alive['after_start']() if callable(alive['after_start']) else alive['after_start']
+        alive['pid'] = how if isinstance(how, int) else None
+        if how is None:
             log_line(NOBIND)
-    if args[0] == common.RC and args[1] == 'onereload':
+        elif how == 'refused':
+            done = Done(1, '', REFUSED)
+        elif how == 'hangs':
+            raise subprocess.TimeoutExpired(args, kwargs['timeout'])
+    if args[0] == common.RC and args[1] == 'onereload' and done.returncode == 0:
         if alive['after_reload'] == 'same':
             log_line(RESUMED)
         else:
@@ -704,6 +713,65 @@ got = apply(pid=4242)
 check('Apache running: reloaded, not started again', [got['state'], rc_calls(), got['message']],
       ['running', ['onereload'], 'Apache reloaded with 2 sites'])
 
+# the self-check's question, whether an Apply would start Apache now: its files in a directory of their own
+seen = {}
+
+
+def trial(where=WHERE):
+    del calls[:]
+    seen.clear()
+
+    def looked(args, **kwargs):
+        done = fake_run(args, **kwargs)
+        if args[:2] == [common.HTTPD, '-t']:
+            folder = os.path.dirname(args[3])
+            done = Done(done.returncode, done.stdout, done.stderr.replace('WHERE', folder))
+            seen.update(folder=folder, mode=oct(os.stat(folder).st_mode & 0o777), conf=open(args[3]).read(),
+                        files=sorted(os.path.relpath(os.path.join(at, name), folder)
+                                     for at, _, names in os.walk(folder) for name in names))
+        return done
+    return setup.trial(CONFIG, run=looked, listen_found=where)
+
+
+def etc_files():
+    return {os.path.join(at, name): open(os.path.join(at, name), 'rb').read()
+            for at, _, names in os.walk(common.ETC) for name in names}
+
+
+written = open(setup.paths()['conf']).read()
+before, kept = etc_files(), open(setup.paths()['apply']).read()
+got = trial()
+check('an Apply would start Apache now: asked in a directory of its own that only root reads', [
+    got, os.path.dirname(seen['folder']), seen['mode'], seen['files']],
+    ['', common.ETC, '0o700', ['certs/6a1b2c3d4e5f6.crt', 'certs/6a1b2c3d4e5f6.key', 'httpd.conf', 'modsecurity.conf']])
+check('with what an Apply writes, but for the directory', [seen['conf'].replace(seen['folder'], common.ETC) == written,
+                                                           common.ETC + '/certs' in seen['conf'],
+                                                           common.ETC + '/modsecurity.conf' in seen['conf']],
+      [True, False, False])
+check('nothing of it left, no Apache touched, the last Apply\'s files and answer as they were', [
+    etc_files() == before, os.path.exists(seen['folder']), rc_calls(), open(setup.paths()['apply']).read() == kept],
+    [True, False, [], True])
+packages(security2=0)
+answers['httpd -t'] = Done()
+check('ModSecurity\'s module moved by an update: what an Apply writes names it where it is now, what is written not', [
+    trial(), 'LoadModule security2_module %s' % common.SECURITY2[0] in seen['conf'], common.SECURITY2[1] in written],
+    ['', True, True])
+answers['httpd -t'] = Done(1, '', 'AH00526: Syntax error on line 9 of WHERE/httpd.conf')
+check('Apache would refuse it: its words, of the file as an Apply names it', trial(),
+      'AH00526: Syntax error on line 9 of %s/httpd.conf' % common.ETC)
+answers['httpd -t'] = Done(1, '', '')
+check('a refusal without a word is one all the same', trial(), 'no reason given')
+del answers['httpd -t']
+packages(security2=None)
+check('no module of ModSecurity: said, Apache not asked', ['where the packages lay them down' in trial(), seen], [True, {}])
+packages(modules=[m for m in ALL_MODULES if m != 'mod_ssl.so'])
+check('a module Apache has no more: named', trial(), 'Apache has no module the configuration needs (mod_ssl.so)')
+packages()
+config(change=lambda r: setattr(r.find('OPNsense/ModSecurity/general/interfaces'), 'text', ''))
+check('a setting that stops an Apply before Apache is asked: not the self-check\'s, the page says it', [trial(), seen], ['', {}])
+config()
+check('no directory left of any of them', [name for name in os.listdir(common.ETC) if name.startswith('trial.')], [])
+
 # a reload Apache does not survive: the files before, and their certificates, put back and run again
 CONF, MSCONF, CERTS = setup.paths()['conf'], setup.paths()['msconf'], setup.paths()['certs']
 running = {path: open(path, 'rb').read() for path in (CONF, MSCONF)}
@@ -725,10 +793,90 @@ check('the certificates the configuration before names, back as they were and no
 check('where Apache listens, said as the configuration before has it', got['listen'], ['203.0.113.1:80'])
 check('said so on the page: the one before runs again', got['message'].endswith('the one before runs again'), True)
 got = apply(pid=4242, reload=None, start=None)
-check('Apache gone after the reload, and the configuration before not started either: stopped, both said',
+check('Apache gone after the reload, the configuration before not started either, nor the new one: stopped, each said',
       [got['state'], got['code'], rc_calls(), got['detail'].count('AH00072'), got['listen']],
-      ['stopped', 'start', ['onereload', 'onestart'], 2, []])
+      ['stopped', 'start', ['onereload', 'onestart', 'onestop', 'onestart', 'onestop'], 3, []])
 check('the files before put back all the same', open(CONF, 'rb').read() == running[CONF], True)
+
+write_file, conf_writes = common.write_file, []
+
+
+def nth_write_fails(number):
+    """common.write_file, but for httpd.conf's write of that number: no room for it."""
+    def write_one(path, data, mode=0o644):
+        conf_writes.extend([path] if path == CONF else [])
+        if path == CONF and len(conf_writes) == number:
+            raise OSError(28, 'No space left on device')
+        return write_file(path, data, mode)
+    return write_one
+
+
+# a start with the files before that is not known to have ended: Apache may come up yet, and its pid would be taken
+# for the new one's - which would then be said to run while the sites of the one before are answered
+for how, words in (('silent', 'is neither up nor ended by START_WAIT'), ('hangs', 'does not come back in its minute')):
+    del conf_writes[:]
+    common.write_file = nth_write_fails(0)
+    got = apply(pid=4242, reload=None, start=how)
+    common.write_file = write_file
+    check('a start with the files before that %s: no second one beside it, no file changed under it' % words,
+          [got['state'], got['code'], rc_calls(), len(conf_writes), open(CONF, 'rb').read() == running[CONF]],
+          ['stopped', 'start', ['onereload', 'onestart', 'onestop'], 2, True])
+
+del conf_writes[:]
+starts = iter([None, 4245])
+common.write_file = nth_write_fails(3)
+got = apply(pid=4242, reload=None, start=lambda: next(starts))
+common.write_file = write_file
+check('a new file not put in place again: no start with some files of each, the files before in place',
+      [got['state'], got['code'], rc_calls(), open(CONF, 'rb').read() == running[CONF]],
+      ['stopped', 'start', ['onereload', 'onestart', 'onestop'], True])
+starts = iter([None, 'silent'])
+
+
+def up_later(seconds):
+    if rc_calls().count('onestart') == 2:
+        alive['pid'] = 4246
+
+
+del calls[:]
+alive.update(pid=4242, after_start=lambda: next(starts), after_reload=None)
+config()
+got = setup.apply(CONFIG, run=fake_run, sleep=up_later, listen_found=WHERE)
+check('what the start before it said is not taken for the second one\'s', [got['status'], rc_calls()],
+      ['ok', ['onereload', 'onestart', 'onestop', 'onestart']])
+write(crt, '-----BEGIN CERTIFICATE-----\nthe one Apache runs\n-----END CERTIFICATE-----\n')
+write(os.path.join(CERTS, 'old.crt'), 'a certificate the running configuration names')
+write(CONF, running[CONF].decode())
+
+# ModSecurity's module moved by an update while Apache runs, and a reload it does not survive: the files before
+# name its old place, and the start with them fails at the module
+HERE_NOW = 'LoadModule security2_module %s' % common.SECURITY2[0]
+
+
+def start_by_module():
+    return 4244 if HERE_NOW in open(CONF).read() else 'refused'
+
+
+packages(security2=0)
+got = apply(pid=4242, reload=None, start=start_by_module)
+check('a module moved by an update under a running Apache: the files before do not start, so the new ones are started',
+      [got['status'], got['state'], got['code'], got['message'], rc_calls(), HERE_NOW in open(CONF).read()],
+      ['ok', 'running', '', 'Apache started with 2 sites', ['onereload', 'onestart', 'onestop', 'onestart'], True])
+check('with the certificates the new ones name, those no site has any more taken away', [
+    open(crt).read().split('\n')[1] == 'the one Apache runs', oct(os.stat(crt).st_mode & 0o777),
+    os.path.exists(os.path.join(CERTS, 'old.crt'))], [False, '0o644', False])
+packages()
+write(crt, '-----BEGIN CERTIFICATE-----\nthe one Apache runs\n-----END CERTIFICATE-----\n')
+write(os.path.join(CERTS, 'old.crt'), 'a certificate the running configuration names')
+write(CONF, running[CONF].decode())
+common.write_json(setup.paths()['apply'], {'status': 'ok', 'state': 'running', 'listen': ['203.0.113.1:80'], 'at': 1})
+RELOAD = os.path.basename(common.RC) + ' onereload'
+answers[RELOAD] = Done(1, '', 'modsecurity: not reloaded')
+got = apply(pid=4242)
+check('a reload the rc script refuses, Apache told nothing: not called done, the files before put back, Apache left running',
+      [got['status'], got['state'], got['code'], got['detail'], rc_calls(), open(CONF, 'rb').read() == running[CONF]],
+      ['failed', 'running', 'restored', 'modsecurity: not reloaded', ['onereload'], True])
+del answers[RELOAD]
 
 # a start that fails: the files before put back, Apache left stopped as it was - nothing older started
 got = apply(start=None)
@@ -785,9 +933,10 @@ check('its fatal lines since the mark', setup.said_since(mark).endswith('could n
 spot = os.path.join(TOP, 'put')
 write(os.path.join(spot, 'a'), 'before', 0o600)
 before = setup.put({os.path.join(spot, 'a'): ('after', 0o644), os.path.join(spot, 'b'): 'new'})
+after = {os.path.join(spot, 'a'): (b'after', 0o644), os.path.join(spot, 'b'): (b'new', 0o644)}
 check('put: the files written, what they were kept', [open(os.path.join(spot, 'a')).read(), before[os.path.join(spot, 'b')]],
       ['after', None])
-setup.put_back(before)
+check('put back: what stood in their place is told, to be put back in turn', setup.put_back(before), after)
 check('put back: the file as it was, its mode too, and the new one gone', [open(os.path.join(spot, 'a')).read(),
                                                                           oct(os.stat(os.path.join(spot, 'a')).st_mode & 0o777),
                                                                           os.path.exists(os.path.join(spot, 'b'))],
@@ -838,11 +987,56 @@ check('Apache gone after the reload with a renewed certificate: the ones before 
       [got['code'], got['state'], rc_calls(), open(CRT).read() == served, common.read_json(setup.paths()['apply'])['code']],
       ['restored', 'running', ['onereload', 'onestart'], True, 'restored'])
 del calls[:]
+alive.update(pid=4243, after_reload='same')
+answers['httpd -t'] = Done(1, '', 'httpd: Cannot load mod_security2.so into server')
+got = setup.renewed(CONFIG, run=fake_run, sleep=lambda s: None)
+check('a renewed certificate, and Apache\'s test refusing the configuration - its packages updated since: the ones before put '
+      'back, no reload, which would end the Apache that runs', [got['code'], got['detail'], rc_calls(), open(CRT).read() == served,
+                                                               common.read_json(setup.paths()['apply'])['state']],
+      ['config', 'httpd: Cannot load mod_security2.so into server', [], True, 'running'])
+del answers['httpd -t']
+del calls[:]
+packages(rotatelogs=False)
+got = setup.renewed(CONFIG, run=fake_run, sleep=lambda s: None)
+kept = common.read_json(setup.paths()['apply'])
+check('a renewed certificate while the program the logs go through is away: refused as an Apply is, nothing written, not '
+      'even httpd -t asked, which would pass, and no reload, which would end Apache',
+      [got['code'], got['state'], got['renewed'], calls, open(CRT).read() == served, kept['code'], kept['state']],
+      ['packages', 'running', [], [], True, 'packages', 'running'])
+packages()
+answers[RELOAD] = Done(1, '', 'modsecurity: not reloaded')
+got = setup.renewed(CONFIG, run=fake_run, sleep=lambda s: None)
+check('a renewed certificate and a reload the rc script refuses: the ones before kept, and tried again the next day',
+      [got['code'], got['state'], got['renewed'], open(CRT).read() == served], ['restored', 'running', [], True])
+del answers[RELOAD]
+got = setup.renewed(CONFIG, run=fake_run, sleep=lambda s: None)
+kept = common.read_json(setup.paths()['apply'])
+check('taken the day after: none of those refusals is left on the page, the last Apply\'s own answer is there again',
+      [got['status'], got['renewed'], open(CRT).read() == served, kept['status'], kept['state'], kept['code'], kept['message'],
+       kept['renewed'], 'applied' in kept],
+      ['ok', ['6a1b2c3d4e5f6'], False, 'ok', 'running', '', 'Apache started with 2 sites', ['6a1b2c3d4e5f6'], False])
+refusal = {'status': 'failed', 'state': 'running', 'code': 'restored', 'detail': 'AH00072', 'at': 5, 'sites': 2,
+           'message': 'Apache could not run the new configuration (AH00072); the one before runs again',
+           'listen': ['203.0.113.1:80']}
+common.write_json(setup.paths()['apply'], refusal)
+config(text=renewal('third'))
+packages(rotatelogs=False)
+setup.renewed(CONFIG, run=fake_run, sleep=lambda s: None)
+during = common.read_json(setup.paths()['apply'])
+packages()
+got = setup.renewed(CONFIG, run=fake_run, sleep=lambda s: None)
+kept = common.read_json(setup.paths()['apply'])
+check('an Apply\'s own refusal stays through a renewal that fails and one that is taken',
+      [during['code'], got['status'], {k: kept.get(k) for k in refusal} == refusal, kept['renewed']],
+      ['packages', 'ok', True, ['6a1b2c3d4e5f6']])
+served = open(CRT).read()
+config(text=renewal('fourth'))
+del calls[:]
 alive.update(pid=None)
 check('Apache not running: nothing done - its next start is an Apply, which exports them all',
       [setup.renewed(CONFIG, run=fake_run, sleep=lambda s: None)['renewed'], rc_calls(), open(CRT).read() == served],
       [[], [], True])
-config(text=renewal('again'), change=lambda r: setattr(r.find('OPNsense/ModSecurity/general/enabled'), 'text', '0'))
+config(text=renewal('fifth'), change=lambda r: setattr(r.find('OPNsense/ModSecurity/general/enabled'), 'text', '0'))
 alive.update(pid=4243)
 check('the plugin off: nothing done', [setup.renewed(CONFIG, run=fake_run, sleep=lambda s: None)['renewed'], rc_calls()],
       [[], []])

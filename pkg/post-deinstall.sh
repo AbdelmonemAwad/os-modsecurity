@@ -20,6 +20,10 @@ if [ -n "${PKG_UPGRADE}" ]; then
 	exit 0
 fi
 
+# A self-check still waiting for pkg to end is stopped first: it would find its own files gone, and leave a
+# record that says so. The bracket keeps the pattern from matching a shell that carries this text.
+/bin/pkill -f '/usr/local/opnsense/scripts/[m]odsecurity/selfcheck' 2> /dev/null || true
+
 if [ -x /usr/local/opnsense/scripts/firmware/register.php ]; then
 	/usr/local/opnsense/scripts/firmware/register.php remove os-modsecurity > /dev/null 2>&1 || true
 fi

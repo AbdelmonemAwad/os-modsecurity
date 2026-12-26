@@ -672,8 +672,8 @@ namespace {
     /* every configd action asked for is the plugin's */
     $actions = file_get_contents($root . '/src/opnsense/service/conf/actions.d/actions_modsecurity.conf');
     preg_match_all('/^\[([\w.]+)\]$/m', $actions, $found);
-    check($found[1] === ['status', 'apply', 'crs.install', 'incidents', 'crs.auto', 'start', 'stop', 'restart'],
-          'configd: status, apply, crs install and incidents for the page, crs auto for cron.d; start, stop and restart for the service');
+    check($found[1] === ['status', 'apply', 'crs.install', 'incidents', 'crs.auto', 'start', 'stop', 'restart', 'selfcheck'],
+          'configd: status, apply, crs install and incidents for the page, crs auto for cron.d; start, stop and restart for the service; selfcheck for the self-check');
     preg_match_all('/^\[([\w.]+)\]\n(?:[^\[\n][^\n]*\n)*?description:([^\n]+)$/m', $actions, $described);
     check($described[1] === ['apply', 'crs.install', 'crs.auto'] && strpos($described[2][0], 'Apply the Web Application Firewall') === 0,
           'Apply and the install described, so System: Settings: Cron and an ACME automation can run them: ' . implode(', ', $described[1]));
