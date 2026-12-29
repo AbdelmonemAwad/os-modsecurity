@@ -21,6 +21,29 @@ rule.
 Plugin Changelog
 ================
 
+1.0.5
+
+* Apply could say that Apache was reloaded, or that the configuration
+  before runs again, while no site was published any more. It reads only
+  Apache's own lines in the log now, not those that carry a request's
+  text, and it says which configuration runs
+* With no room to put the configuration before back, Apache is started
+  with the new one, and the page says that this one runs
+* An Apply beside another one or beside an install of the Core Rule Set
+  waits for it, 30 seconds at most. It was dropped, and Apache could
+  stay on an address the WAN no longer has
+* The nightly clean-up takes no log for its age where the settings
+  cannot be read. It used 31 days then, whatever was set
+* An Apply or a save without an answer says so. The line stayed empty,
+  or showed what the time before had said
+* An install or an update that stops in the middle leaves the version
+  before in place and running: each file is laid down whole, by a
+  rename. The package's removal takes what a later release brought too
+* A configuration OPNsense is just saving is waited for, five seconds at
+  most: it was read as an empty one
+* The self-check looks again where its own record is damaged, and says
+  so where the disk is full
+
 1.0.4
 
 * A self-check at boot and after every update of OPNsense or of the
