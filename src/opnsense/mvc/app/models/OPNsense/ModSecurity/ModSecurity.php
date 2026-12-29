@@ -28,8 +28,8 @@ class ModSecurity extends BaseModel
      * (Settings, or the one site saved), as OPNsense's own models check theirs:
      *
      * Settings, while on: a port for HTTP, for HTTPS or both, not the same one twice; neither held by the
-     * web GUI where Apache would listen (settled point 8a: refused, with how to move the GUI - the plugin
-     * never moves it); and a port for each kind of site there is.
+     * web GUI where Apache would listen (refused, with how to move the GUI - the plugin never moves it);
+     * and a port for each kind of site there is.
      *
      * A site, while enabled: no host name another enabled site has, nor one another site's wildcard takes
      * or whose name its own wildcard takes (Apache would give such a request to one of them by the order of

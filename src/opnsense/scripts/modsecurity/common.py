@@ -46,17 +46,17 @@ CRS = ETC + '/crs'
 STATE = '/var/db/os-modsecurity'
 # ModSecurity's temporary and data files, written by Apache's children, which run as www.
 WORK = '/var/tmp/os-modsecurity'
-# The audit log's day files (JSON, settled point 7a), and Apache's error log's beside them: each written by
-# Apache through rotatelogs (httpd.conf, modsecurity.conf), a file a day.
+# The audit log's day files (JSON), and Apache's error log's beside them: each written by Apache through
+# rotatelogs (httpd.conf, modsecurity.conf), a file a day.
 LOGS = '/var/log/modsecurity'
 # Apache's runtime files - its TLS session cache, its locks - and its pid file.
 RUN = '/var/run/modsecurity'
 PIDFILE = '/var/run/modsecurity.pid'
 SHARE = '/usr/local/share/os-modsecurity'
 
-# apache24 and ap24-mod_security, OPNsense's own packages (settled point 1). The module's path is
-# looked for in both places it may be: libexec/apache24, where Apache's modules are, and lib, where
-# the package put it on the second XGS 3300 (phase 0's lab, 2026-11-20).
+# apache24 and ap24-mod_security, OPNsense's own packages. The module's path is looked for in both
+# places it may be: libexec/apache24, where Apache's modules are, and lib, where the package put it on
+# an XGS 3300 (2026-11-20).
 HTTPD = '/usr/local/sbin/httpd'
 ROTATELOGS = '/usr/local/sbin/rotatelogs'
 MODULES = '/usr/local/libexec/apache24'
@@ -75,14 +75,13 @@ INTERNAL = re.compile(r'^(oxips|oxmgmt|mvmgmt)[0-9]+$')
 # The ports where the model has no value yet: a site's own ports, as OPNsense's other proxies take them.
 HTTP_PORT = 80
 HTTPS_PORT = 443
-# The Core Rule Set's lines a firewall may follow (the model's crs_line, settled point 4b): the 4.25 line,
-# which receives its security fixes as backports with fewer changes to its rules, for a new firewall; or the
-# newest release of 4.
+# The Core Rule Set's lines a firewall may follow (the model's crs_line): the 4.25 line, which receives its
+# security fixes as backports with fewer changes to its rules, for a new firewall; or the newest release of 4.
 CRS_LINE = '4.25'
 CRS_LINES = ('4.25', '4')
-# The paranoia levels the Core Rule Set has (settled point 6), and each site's first one.
+# The paranoia levels the Core Rule Set has, each site's first one level 1.
 PARANOIA = (1, 2, 3, 4)
-# Detection only for a new site (settled point 5): its requests are inspected and logged, and passed.
+# Detection only for a new site: its requests are inspected and logged, and passed.
 MODES = {'detection': 'DetectionOnly', 'blocking': 'On'}
 # A site is a few host names: Apache's ServerName and its aliases.
 NAMES_MAX = 32
@@ -444,8 +443,8 @@ def webgui(root):
 
 
 def gui_conflicts(gui, ports, interfaces):
-    """The ports the web GUI holds where the plugin would listen (settled point 8a: refused, never
-    moved): [{'port', 'interfaces'}], 'interfaces' the GUI's Listen interfaces, [] for every address.
+    """The ports the web GUI holds where the plugin would listen, each to be refused - the GUI is never
+    moved: [{'port', 'interfaces'}], 'interfaces' the GUI's Listen interfaces, [] for every address.
     A GUI on every address holds its port everywhere; one bound to its Listen interfaces holds it there
     and on the loopback, which the plugin listening on every address takes too."""
     out = []

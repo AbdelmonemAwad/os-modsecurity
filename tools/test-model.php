@@ -19,9 +19,9 @@
  * What is checked: a site's names, wildcards and backend and the web GUI's listeners read as
  * scripts/modsecurity/common.py reads them - one table, tools/fixtures/cases.json, which tools/test-setup.py
  * holds common.py to; Settings, while on: a port, not the same one twice, none the web GUI holds where Apache
- * would listen - said with how to move the GUI (settled point 8a) - and a port for each kind of site there
- * is; a site, while enabled: no name another site has or takes with a wildcard, a backend Apache can proxy
- * to, a certificate with its key, the port its kind needs, no more further content types than Apache is given,
+ * would listen - said with how to move the GUI - and a port for each kind of site there is; a site, while
+ * enabled: no name another site has or takes with a wildcard, a backend Apache can proxy to, a certificate
+ * with its key, the port its kind needs, no more further content types than Apache is given,
  * a body limit without files no larger than the one with them - each said on its field, and only where its
  * part changed; an exclusion, while enabled: rule ids Apache is given, none of the Core Rule Set's start,
  * scores or reports or of this plugin's own, and no range with a target; an exclusion's rule ids, a site's
@@ -541,10 +541,10 @@ namespace {
     check([element($xml, 'general/http_port/Default'), element($xml, 'general/https_port/Default')] === [$http[1] ?? '', $https[1] ?? ''],
           'the ports where nothing is saved: 80 and 443 in both');
     check(element($xml, 'sites/site/mode/Default') === 'detection' && (bool)preg_match("/^MODES = \\{'detection': 'DetectionOnly', 'blocking': 'On'\\}$/m", $common),
-          'a new site in Detection only (settled point 5a); the modes the same in both');
+          'a new site in Detection only; the modes the same in both');
     preg_match_all('#<pl(\d) value="(\d)">#', $xml, $levels);
     check($levels[2] === ['1', '2', '3', '4'] && element($xml, 'sites/site/paranoia/Default') === '1' &&
-          (bool)preg_match('/^PARANOIA = \(1, 2, 3, 4\)$/m', $common), 'paranoia levels 1 to 4 (settled point 6a), 1 for a new site');
+          (bool)preg_match('/^PARANOIA = \(1, 2, 3, 4\)$/m', $common), 'paranoia levels 1 to 4, 1 for a new site');
     preg_match("/^INTERNAL = re\\.compile\\(r'\\^\\(([a-z|]+)\\)\\[0-9\\]\\+\\$'\\)$/m", $common, $internal);
     $if = element($xml, 'general/interfaces/Filters/if');
     check($if === '/^(?!(' . ($internal[1] ?? '?') . ')[0-9]+$).*/', 'Listen interfaces: never os-xgs-npu\'s own links - the pattern common.py has');
@@ -564,7 +564,7 @@ namespace {
     preg_match_all('#<line\\d+ value="([0-9.]+)">#', $xml, $lines);
     check($lines[1] === ['4.25', '4'] && element($xml, 'general/crs_line/Default') === '4.25' &&
           (bool)preg_match("/^CRS_LINES = \\('4\\.25', '4'\\)$/m", $common) && (bool)preg_match("/^CRS_LINE = '4\\.25'$/m", $common),
-          'the Core Rule Set\'s lines, the 4.25 line by default (settled point 4b), in both');
+          'the Core Rule Set\'s lines, the 4.25 line by default, in both');
     check(element($xml, 'general/crs_auto/Default') === '1', 'the line followed by itself by default');
     preg_match('/^PROTECTED = (.*)$/m', $common, $protected);
     check(str_replace(' ', '', str_replace(['(', ')'], ['[', ']'], $protected[1] ?? '')) === str_replace(' ', '', json_encode(Exclusion::PROTECTED)),

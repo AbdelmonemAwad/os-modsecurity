@@ -219,8 +219,8 @@
 
         /*
          * Four cards: the service, the sites, the Core Rule Set and where Apache listens. A fifth on an XGS
-         * appliance (settled point 9a): a site behind this firewall runs on its host processor, never in
-         * the coprocessor, as phase 0 measured.
+         * appliance: a site behind this firewall runs on its host processor, never in the coprocessor, as
+         * measured on an XGS 3300.
          */
         function draw(data) {
             current = data;
@@ -349,7 +349,8 @@
                 const found = followed[last.status];
                 let said = found !== undefined ? plain(found).replace('%s', plain(last.version || '')) :
                     crs_failure(last);
-                text += ' ' + plain("{{ lang._('Last checked %s:') }}").replace('%s', when(last.at)) + ' ' + said + '.';
+                text += ' ' + plain("{{ lang._('Last checked %s:') }}").replace('%s', when(last.at)) + ' ' +
+                    said.replace(/\.$/, '') + '.';
             }
             $('#ms-crs-follow').text(text).show();
         }
@@ -378,13 +379,14 @@
             });
         }
 
-        /* what an Apply did, under the button that asked for it */
+        /* what an Apply did, under the button that asked for it; a call that failed gives the request itself in
+           place of an answer (ajaxCall), which has a number for its status and no word of why */
         function said(data) {
             if (!data || data.status === undefined) {
                 return [false, plain("{{ lang._('No answer could be read.') }}")];
             }
             if (data.status !== 'ok') {
-                return [false, failure(data) || plain(data.message)];
+                return [false, failure(data) || plain(data.message) || plain("{{ lang._('No answer could be read.') }}")];
             }
             if (data.state === 'off') {
                 return [true, plain("{{ lang._('Applied: the Web Application Firewall is off.') }}")];
@@ -403,11 +405,13 @@
                 $progress.removeClass('fa fa-spinner fa-pulse');
                 $button.prop('disabled', false);
             };
+            const show = function (result) {
+                $result.attr('class', result[0] ? 'text-muted' : 'text-danger').text(result[1]).show();
+            };
             const go = function () {
                 ajaxCall('/api/modsecurity/service/reconfigure', {}, function (data) {
                     done();
-                    const result = said(data);
-                    $result.attr('class', result[0] ? 'text-muted' : 'text-danger').text(result[1]).show();
+                    show(said(data));
                     if (data && data.current) {
                         draw(data.current);
                     }
@@ -416,7 +420,15 @@
                 });
             };
             if (save) {
-                saveFormToEndpoint('/api/modsecurity/settings/set', 'frm_general', go, false, done);
+                /* not saved: OPNsense's own dialog says what a field refused; a save that failed is said here */
+                saveFormToEndpoint('/api/modsecurity/settings/set', 'frm_general', go, false, function (data) {
+                    done();
+                    if (data && data.validations) {
+                        $result.hide().text('');
+                    } else {
+                        show(said(data));
+                    }
+                });
             } else {
                 go();
             }

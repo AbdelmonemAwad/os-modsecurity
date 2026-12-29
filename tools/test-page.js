@@ -17,11 +17,11 @@
  *
  * What is checked: the four cards before a reading, and for each state of the service - off, packages
  * missing, no rules, no site, failed, stopped, running - with the sites by mode, the Core Rule Set and where
- * it came from, where Apache listens; the fifth card on an XGS appliance with phase 0's figures, and not
- * elsewhere; the lines under the cards - the firewall rule a site needs, the web GUI on a port chosen here
- * (settled point 8a), the sites not published and why, the last Apply refused - every value written as text,
- * so markup in one is shown and never run; an answer that cannot be read; Settings' Core Rule Set line and
- * its button; Apply from Settings (saved first) and from Sites, said under each; the Core Rule Set's
+ * it came from, where Apache listens; the fifth card on an XGS appliance with the figures measured on one, and
+ * not elsewhere; the lines under the cards - the firewall rule a site needs, the web GUI on a port chosen here,
+ * the sites not published and why, the last Apply refused - every value written as text, so markup in one is
+ * shown and never run; an answer that cannot be read; Settings' Core Rule Set line and its button; Apply from
+ * Settings (saved first) and from Sites, said under each, a call that failed among them; the Core Rule Set's
  * install, said; the grid's columns; the exclusions not given to Apache and why; the line followed and what
  * its daily check last found; the Exclusions grid on its API and its columns; the Incidents grid - its time,
  * site, request, action and score, its rules, a value written as the API escaped it and never run - and a
@@ -87,7 +87,7 @@ class Node {
     get text() {
         if (this.raw !== null) {
             /* a textarea's content is text, markup and all, as a browser parses it */
-            return unescape(this.tag === 'textarea' ? this.raw : this.raw.replace(/<[^>]*>/g, ''));
+            return unescape(this.tag === 'textarea' ? this.raw : this.raw.split(/<[^>]*>/).join(''));
         }
         return this.children.map(c => (typeof c === 'string' ? c : c.text)).join('');
     }
@@ -284,9 +284,14 @@ function mapDataToFormUI(map) {
     return {done: fn => fn()};
 }
 
-function saveFormToEndpoint(url, form, callback) {
+/* an answer given for the save is one that did not save: OPNsense hands it to the last callback */
+function saveFormToEndpoint(url, form, callback, quiet, fail) {
     asked.push(['SAVE', url, form]);
-    callback();
+    if (answers[url] === undefined) {
+        callback();
+    } else {
+        fail(answers[url]);
+    }
 }
 
 function formatTokenizersUI() {
@@ -361,7 +366,7 @@ check('Settings: the Core Rule Set installed, signed, and the button to take a n
         'Install again']);
 
 status(Object.assign({}, base, {xgs: true}));
-check('an XGS appliance: a fifth card, the sites on the host processor, phase 0\'s figures and what is not measured',
+check('an XGS appliance: a fifth card, the sites on the host processor, the figures measured and what is not measured',
     cards()[4], {cls: '', key: 'Hardware', value: 'host processor',
         sub: 'A site behind this firewall runs on its host processor, never in hardware: measured on an XGS 3300 (vendor ' +
             'version 22), 148 requests ' +
@@ -482,6 +487,31 @@ check('applied with no site: said', shown('ms-sites-result'), 'Applied: no site 
 answers[RECONFIGURE] = undefined;
 element('applySitesAct').handlers.click();
 check('no answer: said', shown('ms-sites-result'), 'No answer could be read.');
+/* a click as a browser makes it, the button its "this" */
+function press(id) {
+    element(id).handlers.click.call(wrap([element(id)]));
+}
+/* what OPNsense's ajaxCall gives its callback where the server's answer is no JSON: jQuery's request itself */
+const broken = {readyState: 4, status: 500, statusText: 'Internal Server Error', responseText: '<html></html>'};
+answers[RECONFIGURE] = broken;
+press('applySitesAct');
+check('a call that failed: said, not an empty line, the button usable again', [shown('ms-sites-result'),
+    element('ms-sites-result').attrs.class, element('applySitesAct').props.disabled], ['No answer could be read.', 'text-danger', false]);
+answers[RECONFIGURE] = {status: 401, message: 'Authentication Failed'};
+press('applySitesAct');
+check('a refusal of OPNsense\'s own, in its words', shown('ms-sites-result'), 'Authentication Failed');
+const SAVE = '/api/modsecurity/settings/set';
+asked.length = 0;
+answers[SAVE] = broken;
+press('applyAct');
+check('a save that failed: said under Settings, nothing applied, the button usable again', [asked.map(x => x[0]), shown('ms-result'),
+    element('ms-result').attrs.class, element('applyAct').props.disabled], [['SAVE'], 'No answer could be read.', 'text-danger', false]);
+asked.length = 0;
+answers[SAVE] = {result: 'failed', validations: {'modsecurity.general.http_port': 'x'}};
+press('applyAct');
+check('a save the model refuses, which OPNsense\'s dialog says: nothing applied, no line of an earlier Apply left', [asked.map(x => x[0]),
+    shown('ms-result'), element('applyAct').props.disabled], [['SAVE'], null, false]);
+answers[SAVE] = undefined;
 
 /* the Core Rule Set's install */
 const INSTALL = '/api/modsecurity/service/crsinstall';
@@ -547,6 +577,10 @@ status(Object.assign({}, base, {crs_follow: {line: '4', auto: true, last: {at: 1
     detail: 'crs-4.31.2'}}}));
 check('the daily check refused a release: said in the words of Install\'s refusals', shown('ms-crs-follow').split(': ').slice(1).join(': '),
     'The release\'s signature does not verify with a release key of this firewall: crs-4.31.2.');
+status(Object.assign({}, base, {crs_follow: {line: '4.25', auto: true, last: {at: 1795000000, status: 'failed', code: 'none',
+    line: '4.25'}}}));
+check('a reason that is a sentence of its own ends in one full stop', shown('ms-crs-follow').split(': ').slice(1).join(': '),
+    'No release of the Core Rule Set\'s 4.25 line is published for this plugin yet.');
 status(Object.assign({}, base, {crs_follow: {line: '4.25', auto: false, last: null}}));
 check('the line not followed by itself, never checked', shown('ms-crs-follow'),
     'The line is not followed by itself: only Install takes a new release.');
