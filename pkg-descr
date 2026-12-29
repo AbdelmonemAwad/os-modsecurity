@@ -21,6 +21,10 @@ rule.
 Plugin Changelog
 ================
 
+1.0.5
+
+* Say which configuration runs, and read only Apache's own log lines
+
 1.0.4
 
 * A self-check at boot and after every update of OPNsense or of the
