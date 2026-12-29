@@ -19,10 +19,9 @@ itself.
 state: off (not turned on), packages (apache24 or ap24-mod_security missing), norules (no Core Rule
 Set), nosite (on, and no site to publish), failed (the last Apply was refused, and Apache is not
 running), stopped (on, Apache not running), running. With it: the sites by mode, where Apache listens,
-the web GUI's ports where they meet the plugin's (settled point 8a), the exclusions given to Apache and
-those left out, the Core Rule Set installed, the line followed and what its daily check last found, the
-last Apply, and whether this is an XGS appliance (os-xgs-npu installed: the page says where the sites'
-traffic is carried, settled point 9a).
+the web GUI's ports where they meet the plugin's, the exclusions given to Apache and those left out, the
+Core Rule Set installed, the line followed and what its daily check last found, the last Apply, and whether
+this is an XGS appliance (os-xgs-npu installed: the page says where the sites' traffic is carried).
 """
 
 import json

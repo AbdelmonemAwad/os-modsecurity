@@ -44,7 +44,7 @@ trap - EXIT
 # repository is told why and has nothing of the plugin. 1.0.0 stopped here and asked for pkg to
 # be run by hand, which XGS: Updates' Plugins tab cannot do (2026-11-20, the second XGS 3300).
 # ModSecurity's module is where the package lays it down: libexec/apache24, or lib, where the second
-# XGS 3300 had it (phase 0's lab, 2026-11-20).
+# XGS 3300 had it (2026-11-20).
 modsecurity_present() {
     [ -x /usr/local/sbin/httpd ] && { [ -f /usr/local/libexec/apache24/mod_security2.so ] || \
         [ -f /usr/local/lib/mod_security2.so ]; }
@@ -90,12 +90,9 @@ if ! modsecurity_present; then
     fi
 fi
 
-# plugin files: src/ maps to /usr/local
-# The public keys a release must be signed with for self-update.py and crs.py to install it (their
-# SIGNED RELEASES) are the set this tree holds and no other: the installed ones go first, so a key the
-# tree dropped goes with this install.
-rm -rf /usr/local/opnsense/scripts/modsecurity/release-keys
-cp -R "${HERE}/src/" /usr/local/
+# plugin files: src/ maps to /usr/local. copy-files.sh lays each of them down whole or not at all, and
+# leaves the release keys this tree holds, those of self-update.py and of crs.py, and no other.
+sh "${HERE}/install/copy-files.sh" "${HERE}/src" /usr/local/ os-modsecurity
 chmod 644 /usr/local/opnsense/scripts/modsecurity/release-keys/*.pub
 chmod 755 /usr/local/opnsense/scripts/modsecurity/*.py /usr/local/opnsense/scripts/modsecurity/place-menu.sh \
     /usr/local/etc/rc.d/modsecurity
@@ -116,7 +113,9 @@ install -d -o root -g wheel -m 0750 /var/db/os-modsecurity /var/log/modsecurity
 install -d -m 0755 /usr/local/share/os-modsecurity
 
 # reload configd actions, menu and ACL caches
-service configd restart > /dev/null
+# configd is asked again where another plugin's install was starting it at that moment, which its rc
+# script answers with an error
+service configd restart > /dev/null || { sleep 2; service configd restart > /dev/null; }
 # PHP keeps them in its own temporary directory on 26.7 (/var/lib/php/tmp); /tmp is where they were.
 # And the page as PHP compiled it, so an update is shown at once.
 rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cache.json \
@@ -149,6 +148,12 @@ fi
 chmod 755 /usr/local/opnsense/scripts/modsecurity/selfcheck.py /usr/local/opnsense/scripts/modsecurity/selfcheck_probe.php \
     /usr/local/etc/rc.syshook.d/start/50-modsecurity-selfcheck \
     /usr/local/etc/rc.syshook.d/update/50-modsecurity-selfcheck
+# pkg keeps a file it finds in the place of one of its own as <name>.pkgsave, and cron and OPNsense's hooks run
+# whatever lies in their folders: such a copy of a file of the plugin's is taken away.
+rm -f /usr/local/etc/cron.d/modsecurity.pkgsave \
+    /usr/local/etc/cron.d/modsecurity-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/50-modsecurity-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/update/50-modsecurity-selfcheck.pkgsave
 /usr/sbin/daemon -f /usr/local/opnsense/scripts/modsecurity/selfcheck.py --after install --wait > /dev/null 2>&1 || true
 # selfcheck: end
 

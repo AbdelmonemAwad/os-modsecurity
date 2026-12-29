@@ -24,6 +24,14 @@ fi
 # record that says so. The bracket keeps the pattern from matching a shell that carries this text.
 /bin/pkill -f '/usr/local/opnsense/scripts/[m]odsecurity/selfcheck' 2> /dev/null || true
 
+# A release installed over this package brought files pkg does not know of, a hook or a line in cron among
+# them. install/copy-files.sh keeps the list of what it laid down: what pkg left of it goes too.
+if [ -f /usr/local/share/os-modsecurity/files ]; then
+	while IFS= read -r FILE; do
+		rm -f "/usr/local/${FILE}" "/usr/local/${FILE}.pkgsave"
+	done < /usr/local/share/os-modsecurity/files
+fi
+
 if [ -x /usr/local/opnsense/scripts/firmware/register.php ]; then
 	/usr/local/opnsense/scripts/firmware/register.php remove os-modsecurity > /dev/null 2>&1 || true
 fi

@@ -23,7 +23,7 @@ how it is checked, and its install.
                                          itself, the newest signed release of it installed as Install
                                          would - never an older one - and what it found kept for the page
 
-WHERE IT COMES FROM (settled point 3a). The Core Rule Set publishes each release on GitHub with a PGP
+WHERE IT COMES FROM. The Core Rule Set publishes each release on GitHub with a PGP
 signature by its project's key, fingerprint 3600 6F0E 0BA1 6783 2158 8211 38EE ACA1 AB8A 6E72. No firewall
 checks that signature itself: OPNsense installs no gpg. The project's private signing repository fetches
 each release, checks its signature with gpg against that fingerprint, and republishes the release's
@@ -35,7 +35,7 @@ checked against), version; and crs.json.sig, crs.json's Ed25519 signature by the
 A release is taken only when crs.json's signature verifies with a key in release-keys/ - the keys
 self-update.py trusts - it names the fingerprint above, and the archive is the one signed.
 
-WHICH ONE (settled point 4b). The line Settings follows: the 4.25 line by default, which receives the Core
+WHICH ONE. The line Settings follows: the 4.25 line by default, which receives the Core
 Rule Set's security fixes as backports with fewer changes to its rules than the newest line, so fewer new
 false positives - the newest crs-4.25.<n> tag of this repository - or the newest release of 4, the newest
 crs-4.<m>.<n>; as GitHub's git endpoint lists them (the list `git ls-remote` reads, not the API, so not its
@@ -43,7 +43,7 @@ hourly allowance). Install never takes a release older than the one installed of
 there by hand stays until its line has a newer one. Choosing the 4.25 line again after the newest one is
 the one way back, and Install takes it then.
 
-BY ITSELF (the plan's periodic download). Each day, while the plugin is on, a Core Rule Set is installed
+BY ITSELF. Each day, while the plugin is on, a Core Rule Set is installed
 and Settings says to follow its line by itself (on by default), the newest signed release of the line is
 installed as Install installs it, then Apply takes it - and where Apache refuses the whole configuration
 with it, the version before is made current again, as after Install. A release that is not signed, or a
@@ -96,8 +96,8 @@ REFS = 'https://github.com/' + REPO + '.git/info/refs?service=git-upload-pack'
 KEYS = os.path.join(HERE, 'release-keys')
 OPENSSL = '/usr/bin/openssl'
 AGENT = {'User-Agent': NAME + '-crs'}
-# The line followed where Settings names none (settled point 4b), and the Core Rule Set project's key its
-# releases are checked against.
+# The line followed where Settings names none, and the Core Rule Set project's key its releases are checked
+# against.
 LINE = common.CRS_LINE
 UPSTREAM_KEY = '36006F0E0BA167832158821138EEACA1AB8A6E72'
 MANIFEST = 'crs.json'

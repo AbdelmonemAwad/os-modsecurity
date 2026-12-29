@@ -11,8 +11,8 @@
 # rewording these lines, or presenting such a work without them, infringes the author's copyright.
 #
 """The Incidents tab's question, through configd as root: what the rules found, read from ModSecurity's audit
-log (settled point 7a: JSON, one record a line, a file a day - modsecurity.conf). The log is root's, so the
-web GUI reads none of it itself.
+log (JSON, one record a line, a file a day - modsecurity.conf). The log is root's, so the web GUI reads none
+of it itself.
 
     incidents.py      {"rows": [...], "read": lines, "files": files, "more": bool}, newest first; exit 0
 

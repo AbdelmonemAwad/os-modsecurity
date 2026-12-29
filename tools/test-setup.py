@@ -15,16 +15,17 @@ the rc script, Apache's error log, PHP's interfaces_addresses() for listen.php.
 
 What is checked: a site's host names, wildcards and backend read as the model reads them (one table with
 tools/test-model.php: tools/fixtures/cases.json), and the web GUI's listeners and where they meet the
-plugin's ports (settled point 8a); the sites Apache is given and those left out, each with its reason; the
-certificates exported with their chain, the keys 0600, nothing else kept once Apache took the configuration;
+plugin's ports; the sites Apache is given and those left out, each with its reason; the certificates
+exported with their chain, the keys 0600, nothing else kept once Apache took the configuration;
 the configuration rendered from the templates - its listeners, the catch-all virtual hosts, each site's
 mode, paranoia rule, redirect to HTTPS, backend over HTTPS checked or not, the JSON audit log - and nothing
 of config.xml in it that is not checked; Apply's way: off - Apache stopped; refused - Apache left as it
 was and why said, by a code the page translates; tested by Apache, and put back when Apache refuses it;
-started or reloaded - a reload waited for until Apache's log says it is done - and, when Apache does not run
-it, the files before put back with the certificates they name: run again after a reload Apache did not
-survive, the new ones started where those do not start, left stopped after a start that failed; the log files
-pruned after OPNsense's days;
+started or reloaded - a reload waited for until Apache's own log lines say it is done, never a request's - and,
+when Apache does not run it, the files before put back with the certificates they name: run again after a reload
+Apache did not survive, the new ones started where those do not start or have no room to be written, and said
+so, left stopped after a start that failed; an Apply asked for while another one runs, done once that one ended;
+the log files pruned after OPNsense's days, none for its age where those cannot be read;
 listen.php's addresses; the page's status in each of its states; and the second part: an exclusion's rule
 ids, a site's further content types and body limits read as the model reads them (cases.json), each site's
 methods, content types and limits, the exclusions given to Apache and those left out with their reasons, and
@@ -430,7 +431,7 @@ check('the Core Rule Set after ModSecurity\'s settings, and each site\'s paranoi
        'Include *.conf"', 'IncludeOptional *-after.conf"'])
 rules = [line for line in lines if line.startswith('SecRule SERVER_NAME') and '"id:19' in line]
 check('the paranoia rules: one a site, its level, ids from 19001, the first that matches the last that runs; the shop\'s '
-      'methods and its further content type after the Core Rule Set\'s own, the intranet as phase 1 wrote it', rules, [
+      'methods and its further content type after the Core Rule Set\'s own, the intranet with neither', rules, [
     'SecRule SERVER_NAME "@rx ^(?:www\\.example\\.com|example\\.com)$" "id:19001,phase:1,pass,nolog,t:none,t:lowercase,'
     'setvar:tx.blocking_paranoia_level=2,setvar:\'tx.allowed_methods=GET HEAD POST OPTIONS PUT DELETE\','
     'setvar:\'tx.allowed_request_content_type=|application/x-www-form-urlencoded| |multipart/form-data| '
@@ -830,6 +831,88 @@ common.write_file = write_file
 check('a new file not put in place again: no start with some files of each, the files before in place',
       [got['state'], got['code'], rc_calls(), open(CONF, 'rb').read() == running[CONF]],
       ['stopped', 'start', ['onereload', 'onestart', 'onestop'], True])
+starts = iter([None, 4245])
+common.write_file = nth_write_fails(0)
+got = apply(pid=4242, reload=None, start=lambda: next(starts))
+common.write_file = write_file
+new_conf, new_msconf, new_crt = (open(path, 'rb').read() for path in (CONF, MSCONF, crt))
+
+
+def before_again():
+    """The files Apache runs before the next Apply, as they were."""
+    write(crt, '-----BEGIN CERTIFICATE-----\nthe one Apache runs\n-----END CERTIFICATE-----\n')
+    write(os.path.join(CERTS, 'old.crt'), 'a certificate the running configuration names')
+    write(CONF, running[CONF].decode())
+    write(MSCONF, running[MSCONF].decode() + '# its settings before\n')
+    del conf_writes[:]
+
+
+# a full disk: a file before cannot be written back. httpd.conf's second write is the one that puts it back
+before_again()
+common.write_file = nth_write_fails(2)
+got = apply(pid=4242, reload=None, start=4243)
+common.write_file = write_file
+check('no room to write httpd.conf back: Apache started with the new files, every one of them, and said to run those - never '
+      'that the ones before run again', [got['status'], got['state'], got['code'], got['message'], rc_calls(),
+                                         [open(path, 'rb').read() for path in (CONF, MSCONF, crt)] == [new_conf, new_msconf, new_crt],
+                                         os.path.exists(os.path.join(CERTS, 'old.crt'))],
+      ['ok', 'running', '', 'Apache started with 2 sites', ['onereload', 'onestart'], True, False])
+before_again()
+common.write_file = nth_write_fails(2)
+got = apply(pid=4242, reload=None, start=None)
+common.write_file = write_file
+check('and where those do not start: stopped, their start not tried a second time', [got['status'], got['state'], got['code'],
+                                                                                     rc_calls()],
+      ['failed', 'stopped', 'start', ['onereload', 'onestart', 'onestop']])
+
+
+def full(path):
+    """common.write_file with no room for the file given from its second write on: put in place, never written again."""
+    writes = []
+
+    def write_one(where, data, mode=0o644):
+        writes.append(where)
+        if where == path and writes.count(path) > 1:
+            raise OSError(28, 'No space left on device')
+        return write_file(where, data, mode)
+    return write_one
+
+
+before_again()
+common.write_file = full(MSCONF)
+got = apply(pid=4242, reload=None, start=4243)
+common.write_file = write_file
+check('no room for another of the files before: the new ones whole again, not a mixture', [
+    got['status'], got['message'], [open(path, 'rb').read() for path in (CONF, MSCONF, crt)] == [new_conf, new_msconf, new_crt]],
+    ['ok', 'Apache started with 2 sites', True])
+before_again()
+
+
+def no_room(*which):
+    """common.write_file with no room for the writes given: ((file, its how manieth), ...)."""
+    def write_one(where, data, mode=0o644):
+        conf_writes.append(where)
+        if (where, conf_writes.count(where)) in which:
+            raise OSError(28, 'No space left on device')
+        return write_file(where, data, mode)
+    return write_one
+
+
+common.write_file = no_room((MSCONF, 2), (CONF, 3))
+got = apply(pid=4242, reload=None, start=4243)
+common.write_file = write_file
+check('no room for the new httpd.conf either, the one before in its place: the sites before run, and that is what is said',
+      [got['status'], got['code'], rc_calls(), open(CONF, 'rb').read() == running[CONF]],
+      ['failed', 'restored', ['onereload', 'onestart'], True])
+before_again()
+common.write_file = no_room((CONF, 2), (MSCONF, 3))
+got = apply(pid=4242, reload=None, start=4243)
+common.write_file = write_file
+check('the new httpd.conf in place, its settings beside it the ones before: the new sites run, and that is what is said',
+      [got['status'], got['message'], rc_calls(), open(CONF, 'rb').read() == new_conf],
+      ['ok', 'Apache started with 2 sites', ['onereload', 'onestart'], True])
+before_again()
+write(MSCONF, running[MSCONF].decode())
 starts = iter([None, 'silent'])
 
 
@@ -917,6 +1000,43 @@ check('no word in its log, Apache still there: waited for as long as RELOAD_WAIT
       [setup.wait_reloaded(4242, setup.log_mark(), sleep=slept.append), len(slept) == int(setup.RELOAD_WAIT / setup.STEP)],
       [4242, True])
 check('Apache gone: said at once', setup.wait_reloaded(4241, setup.log_mark(), sleep=slept.append), None)
+
+
+def request_line(path, matched='x'):
+    """The line ModSecurity 2.9 writes in Apache's error log for a request a rule matched: the client, and its words."""
+    return ('[security2:error] [pid 4242:tid 9] [client 198.51.100.7:51514] ModSecurity: Warning. Pattern match "x" at ARGS:q. '
+            '[id "942100"] [msg "SQL Injection Attack Detected"] [data "Matched Data: %s found within ARGS:q"] [severity '
+            '"CRITICAL"] [hostname "www.example.com"] [uri "%s"] [unique_id "x"]' % (matched, path))
+
+
+def gone_later(seconds):
+    slept.append(seconds)
+    if len(slept) == 3:
+        alive['pid'] = None
+
+
+del slept[:]
+mark = setup.log_mark()
+log_line(request_line('/configured -- resuming normal operations'))
+check('a request whose path reads as Apache\'s own word that it runs again: not taken for it, Apache seen to go', [
+    setup.wait_reloaded(4242, mark, sleep=gone_later), len(slept)], [None, 3])
+alive['pid'] = 4242
+log_line('[proxy_http:error] [pid 4242:tid 9] (70007)The timeout specified has expired: [client 198.51.100.7:51514] AH01102: '
+         'error reading status line from remote server 192.0.2.10:8080')
+log_line('[ssl:error] [pid 4242:tid 9] [remote 192.0.2.10:443] AH02039: Certificate Verification: Error (18)')
+log_line(NOBIND)
+log_line(request_line('/', ':emerg] the firewall is out of licences'))
+check('why Apache does not run: its own lines alone, no word of a request\'s', [
+    setup.said_since(mark), bool(setup.ENDING.search(setup.log_since(mark)))],
+    ['[Fri Nov 20 12:00:00.000000 2026] ' + NOBIND, True])
+mark = setup.log_mark()
+with open(setup.error_log(), 'a', encoding='utf-8') as handle:
+    handle.write(('[Fri Nov 20 12:00:01.000000 2026] %s\n' % request_line('/', 'x' * 400)) * 200)
+log_line(RESUMED)
+del slept[:]
+check('a site under a scan, its lines more than are read of Apache\'s own: the reload still seen to be done, at once',
+      [os.path.getsize(setup.error_log()) - mark[1] > 1 << 16, setup.wait_reloaded(4242, mark, sleep=slept.append), len(slept)],
+      [True, 4242, 0])
 yesterday = datetime.date.today() - datetime.timedelta(days=1)
 write(setup.error_log(yesterday), 'one\n')
 check('the log read across midnight: the rest of the day before, then today\'s',
@@ -928,6 +1048,8 @@ mark = setup.log_mark()
 log_line(RESUMED)
 log_line(NOBIND)
 check('its fatal lines since the mark', setup.said_since(mark).endswith('could not bind to address 203.0.113.1:443'), True)
+check('no more of the log than asked for, whole lines', [len(setup.log_since((setup.error_log(), 0), limit=1).splitlines()),
+                                                         setup.log_since((setup.error_log(), 0), limit=1).endswith('\n')], [1, True])
 
 # the files put and put back with their modes, and a file that was not there taken away again
 spot = os.path.join(TOP, 'put')
@@ -986,6 +1108,20 @@ got = setup.renewed(CONFIG, run=fake_run, sleep=lambda s: None)
 check('Apache gone after the reload with a renewed certificate: the ones before put back and run again, said',
       [got['code'], got['state'], rc_calls(), open(CRT).read() == served, common.read_json(setup.paths()['apply'])['code']],
       ['restored', 'running', ['onereload', 'onestart'], True, 'restored'])
+KEY = CRT.replace('.crt', '.key')
+served_key = open(KEY).read()
+del calls[:]
+alive.update(pid=4242, after_reload=None, after_start=4243)
+common.write_file = full(CRT)
+got = setup.renewed(CONFIG, run=fake_run, sleep=lambda s: None)
+common.write_file = write_file
+check('and with no room to write the certificate before back: Apache started with the renewed one and its own key, said as taken',
+      [got['status'], got['renewed'], rc_calls(), open(CRT).read() == common.clean_pem(open(PKI + '/again.crt').read()) +
+       common.clean_pem(ca_pem), open(KEY).read() == common.clean_pem(open(PKI + '/again.key').read())],
+      ['ok', ['6a1b2c3d4e5f6'], ['onereload', 'onestart'], True, True])
+write(CRT, served)
+write(KEY, served_key)
+os.chmod(KEY, 0o600)
 del calls[:]
 alive.update(pid=4243, after_reload='same')
 answers['httpd -t'] = Done(1, '', 'httpd: Cannot load mod_security2.so into server')
@@ -1057,9 +1193,28 @@ check('cron.d runs it each day, and the Core Rule Set\'s line half an hour later
 os.makedirs(common.STATE, exist_ok=True)
 holder = open(setup.paths()['lock'], 'w')
 __import__('fcntl').flock(holder, __import__('fcntl').LOCK_EX)
-got = setup.apply(CONFIG, run=fake_run, sleep=lambda s: None, listen_found=WHERE)
-check('another Apply running: this one says so and changes nothing', [got['code'], got.get('state')], ['busy', None])
-holder.close()
+del slept[:]
+del calls[:]
+got = setup.apply(CONFIG, run=fake_run, sleep=slept.append, listen_found=WHERE)
+check('another Apply running all the while: this one waits for it LOCK_WAIT, then says so and changes nothing', [
+    got['code'], got.get('state'), sum(slept), calls], ['busy', None, setup.LOCK_WAIT, []])
+del slept[:]
+got = setup.renewed(CONFIG, run=fake_run, sleep=slept.append)
+check('a renewal too', [got['code'], sum(slept), calls], ['busy', setup.LOCK_WAIT, []])
+del slept[:]
+
+
+def ends_later(seconds):
+    slept.append(seconds)
+    if len(slept) == 4:
+        holder.close()
+
+
+alive.update(pid=None, after_start=4242)
+got = setup.apply(CONFIG, run=fake_run, sleep=ends_later, listen_found=WHERE)
+check('another Apply that ends: this one is done after it - a new address is told of once', [got['status'], got['state'], len(slept)],
+      ['ok', 'running', 4])
+alive.update(pid=None)
 
 # --- the logs' days -------------------------------------------------------------------------------------
 
@@ -1076,6 +1231,13 @@ check('the day files older than OPNsense\'s 10 days taken away, the rest kept, n
        ['audit_20261110.log', 'audit_20261111.log', 'audit_20261120.log', 'error_20261110.log', 'error_20261111.log',
         'error_20261120.log', 'modsecurity_20261101.log']])
 check('no setting of its days: 31, as OPNsense\'s', setup.preserve(ET.fromstring('<opnsense/>')), 31)
+write(os.path.join(common.LOGS, 'audit_20260901.log'), 'x')
+check('config.xml not read, how many days are kept not known: no day file taken for its age', [
+    setup.prune(None, today), os.path.exists(os.path.join(common.LOGS, 'audit_20260901.log'))], [[], True])
+check('nor kept past the total size', setup.prune(None, today, cap=0)[:1], ['audit_20260901.log'])
+for day in ('20261110', '20261111'):
+    for kind in ('audit', 'error'):
+        write(os.path.join(common.LOGS, '%s_%s.log' % (kind, day)), '')
 for day in ('20261118', '20261119', '20261120'):
     write(os.path.join(common.LOGS, 'audit_%s.log' % day), 'x' * 400)
 gone = setup.prune(config(), today, cap=900)

@@ -16,8 +16,8 @@ namespace OPNsense\ModSecurity;
 
 /**
  * Where the web GUI listens, as plugins.inc.d/webgui.inc binds it, and where that meets the ports the
- * Web Application Firewall would take (settled point 8a: refused, and how to move the GUI said; the plugin
- * never moves it). The same reading as scripts/modsecurity/common.py (webgui, gui_conflicts).
+ * Web Application Firewall would take: such a port is refused, and how to move the GUI is said; the plugin
+ * never moves it. The same reading as scripts/modsecurity/common.py (webgui, gui_conflicts).
  */
 class WebGui
 {

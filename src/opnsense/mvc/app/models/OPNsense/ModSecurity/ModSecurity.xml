@@ -36,7 +36,7 @@
             </interfaces>
             <!-- The ports of the sites: plain HTTP (and the redirect to HTTPS of a site with a certificate),
                  and HTTPS. Empty: none of that kind. A port the web GUI holds where Apache would listen is
-                 refused (settled point 8a, ModSecurity.php). -->
+                 refused (ModSecurity.php). -->
             <http_port type="IntegerField">
                 <Required>N</Required>
                 <Default>80</Default>
@@ -51,8 +51,8 @@
                 <MaximumValue>65535</MaximumValue>
                 <ValidationMessage>A port, from 1 to 65535, or empty for none.</ValidationMessage>
             </https_port>
-            <!-- The Core Rule Set's line Install takes (settled point 4b): the 4.25 line, its security fixes
-                 as backports with fewer changes to its rules, or the newest release of 4; common.py CRS_LINES. -->
+            <!-- The Core Rule Set's line Install takes: the 4.25 line, its security fixes as backports with
+                 fewer changes to its rules, or the newest release of 4; common.py CRS_LINES. -->
             <crs_line type="OptionField">
                 <Required>Y</Required>
                 <Default>4.25</Default>
@@ -61,7 +61,7 @@
                     <line4 value="4">The newest release of 4</line4>
                 </OptionValues>
             </crs_line>
-            <!-- The plan's periodic download: each day, the newest signed release of the line installed and
+            <!-- The line followed by itself: each day, the newest signed release of the line installed and
                  applied while the plugin is on (crs.py auto). -->
             <crs_auto type="BooleanField">
                 <Required>Y</Required>
@@ -69,7 +69,7 @@
             </crs_auto>
         </general>
         <!-- The sites published through the firewall, each received here, inspected and passed to its
-             backend (svc-2-20). -->
+             backend. -->
         <sites>
             <site type="ArrayField">
                 <enabled type="BooleanField">
@@ -99,7 +99,7 @@
                     <Required>N</Required>
                     <BlankDesc>None: plain HTTP</BlankDesc>
                 </certificate>
-                <!-- Detection only for a new site (settled point 5a): blocking is the owner's switch. -->
+                <!-- Detection only for a new site: blocking is the owner's switch. -->
                 <mode type="OptionField">
                     <Required>Y</Required>
                     <Default>detection</Default>
@@ -108,7 +108,7 @@
                         <blocking>Blocking</blocking>
                     </OptionValues>
                 </mode>
-                <!-- The Core Rule Set's paranoia levels, 1 to 4 (settled point 6a); 1 for a new site. -->
+                <!-- The Core Rule Set's paranoia levels, 1 to 4; 1 for a new site. -->
                 <paranoia type="OptionField">
                     <Required>Y</Required>
                     <Default>1</Default>

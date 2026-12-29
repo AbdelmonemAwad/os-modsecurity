@@ -30,11 +30,11 @@ Apache reads it, `httpd -t` tests it: what it refuses is put back as it was, and
 it had. `httpd -t` parses; it does not bind or load a certificate. So the files before - the two and the
 certificates - are kept until Apache runs the new ones: a graceful restart Apache does not survive (a port
 another program holds) puts them back and starts Apache with them again, or with the new ones where those do
-not start; where neither does, and where Apache was not running and its start fails, they are in place and
-Apache is stopped. The self-check asks whether an Apply would start Apache now by the same steps, in a
-directory of its own (trial()). A setting that cannot be served is refused and said, never
-changed: the web GUI on a port chosen here (settled point 8a: how to move the GUI is said, and the plugin
-never moves it), no Core Rule Set, no address to listen on, one port for both kinds. A site that fails
+not start or have no room to be written; where neither does, and where Apache was not running and its start
+fails, they are in place, as far as there is room, and Apache is stopped. The self-check asks whether an Apply
+would start Apache now by the same steps, in a directory of its own (trial()). A setting that cannot be served
+is refused and said, never changed: the web GUI on a port chosen here (how to move the GUI is said, and the
+plugin never moves it), no Core Rule Set, no address to listen on, one port for both kinds. A site that fails
 its checks (common.check_sites) is left out and named.
 
 Nothing here changes the firewall's rules: a site reached from another network needs a rule there that
@@ -73,7 +73,7 @@ ALWAYS = (('authz_core_module', 'mod_authz_core.so'), ('unixd_module', 'mod_unix
           ('reqtimeout_module', 'mod_reqtimeout.so'))
 TLS = (('socache_shmcb_module', 'mod_socache_shmcb.so'), ('ssl_module', 'mod_ssl.so'))
 REDIRECT = (('rewrite_module', 'mod_rewrite.so'),)
-# The MPM: event where there is one, as phase 0's lab found it, else worker, else prefork.
+# The MPM: event where there is one, as OPNsense's package has it, else worker, else prefork.
 MPMS = (('mpm_event_module', 'mod_mpm_event.so', 'event'), ('mpm_worker_module', 'mod_mpm_worker.so', 'worker'),
         ('mpm_prefork_module', 'mod_mpm_prefork.so', 'prefork'))
 
@@ -96,9 +96,15 @@ STEP = 0.25
 RESUMED = re.compile(r'configured -- resuming normal operations')
 FATAL = re.compile(r':(emerg|alert|crit|error)\]')
 ENDING = re.compile(r':(emerg|alert)\]')
+# A line Apache logs of a request or a connection names its client, or the backend it is to, before its message;
+# a line of Apache's own names neither.
+REQUEST = re.compile(rb' \[(?:client|remote) ')
 # Old children of a graceful restart Apache did not survive may hold its ports a moment: waited for before
 # the configuration before is started again.
 GONE_WAIT = 10.0
+# An Apply asked for while another one, or an install of the Core Rule Set, holds the lock waits for it this long:
+# OPNsense tells of a new address once ('newwanip'), and nobody asks for its Apply again.
+LOCK_WAIT = 30.0
 
 LOG_DAY = re.compile(r'(audit|error)_([0-9]{8})\.log\Z')
 KEEP_DAYS = 31
@@ -257,7 +263,7 @@ def server_names(site):
 def site_context(usable, conf, certs):
     """Each usable site as the template takes it, in the order of the Sites tab. Its methods and content
     types only where they are not the Core Rule Set's own, and its body limits only where it has its own: a
-    site as phase 1 made it is written as phase 1 wrote it."""
+    site with none of its own is written without them."""
     out = []
     for index, site in enumerate(usable, start=1):
         names = site['names']
@@ -508,18 +514,25 @@ def log_mark():
 
 
 def log_since(mark, limit=1 << 16):
-    """What Apache's error log gained since the mark - across midnight too, when the day's file changed."""
+    """What Apache itself wrote in its error log since the mark, its first 64 KiB - across midnight too, when the
+    day's file changed. The lines of requests are left out: ModSecurity writes one for each rule that matched, with
+    the path and the text the client sent, which could read as Apache's own word that it runs again or why it does
+    not - and a site under a scan has more of them in a second than are read here."""
     path, size = mark
     parts = [(path, size)] + ([(error_log(), 0)] if error_log() != path else [])
-    out = ''
+    out = b''
     for name, start in parts:
         try:
             with open(name, 'rb') as handle:
                 handle.seek(start)
-                out += handle.read(limit).decode('utf-8', 'replace')
+                for line in handle:
+                    if len(out) >= limit:
+                        break
+                    if not REQUEST.search(line):
+                        out += line
         except OSError:
             pass
-    return out
+    return out.decode('utf-8', 'replace')
 
 
 def said_since(mark, limit=3):
@@ -579,11 +592,13 @@ def take(previous, run=subprocess.run, sleep=time.sleep):
     (previous, from put()) put back where it does not run them: (how it ended, what Apache said).
     'reloaded', 'started' - after a reload it did not survive too, where the start with the files before
     failed: an update of Apache's packages moved a module they name, and httpd -t took the new ones as the
-    packages are now; 'restored': it did not survive the reload, and the files before, put back, run
-    again - or the rc script refused the reload and told Apache nothing, which never left them; 'stopped': it
-    did not survive the reload, and neither the files before nor the new ones started, the files before in
-    place - the new ones not tried where the start with the files before is not known to have ended, whose
-    late pid would be taken for theirs, or where one of them could not be put in place again;
+    packages are now; or where the files before could not be written back, the disk being full, so that the
+    new ones are what there is to start with; 'restored': it did not survive the reload, and the files before,
+    put back, run again - or the rc script refused the reload and told Apache nothing, which never left them;
+    'stopped': it did not survive the reload, and neither the files before nor the new ones started, the files
+    before in place where there was room for them - the new ones not tried where the start with the files before
+    is not known to have ended, whose late pid would be taken for theirs, or where one of them could not be put
+    in place again, and never twice;
     'notstarted': it did not start, the files before are put back and Apache is stopped, as it was - an
     older configuration Apache was not running is never started in its place: it would publish what was
     stopped since, sites taken away or the plugin turned off."""
@@ -598,15 +613,22 @@ def take(previous, run=subprocess.run, sleep=time.sleep):
             return 'reloaded', ''
         said = said_since(mark) or out
         new = put_back(previous)
+        taken = False
+        if not stands(previous):
+            # not all of them written back: the new ones made whole again, never some of each - and httpd.conf,
+            # which names the sites, says which of the two Apache is started with (a renewal's files: all of them)
+            put_back(new)
+            conf = paths()['conf']
+            taken = stands({conf: new[conf]} if conf in new else new)
         wait_gone(run, sleep)
         mark = log_mark()
         code, out = rc('start', run)
         if wait_started(mark, code == 0, sleep):
-            return 'restored', said
+            return ('started', '') if taken else ('restored', said)
         said = '%s; %s' % (said, said_since(mark) or out)
         ended = code or ENDING.search(log_since(mark))
         rc('stop', run)
-        if ended and len(new) == len(previous):
+        if not taken and ended and len(new) == len(previous):
             put_back(new)
             if stands(new):
                 mark = log_mark()
@@ -702,14 +724,27 @@ def keep(result):
     return result
 
 
+def locked(lock, sleep=time.sleep):
+    """The lock of an Apply, a renewal and an install of the Core Rule Set (crs.py) taken as soon as it is free;
+    False where another held it for LOCK_WAIT."""
+    waited = 0.0
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            if waited >= LOCK_WAIT:
+                return False
+        sleep(STEP)
+        waited += STEP
+
+
 def apply(config=None, run=subprocess.run, sleep=time.sleep, listen_found=None):
-    """The page's Apply, and the boot's: its answer, kept for the page."""
+    """The page's Apply, the boot's and a new address's: its answer, kept for the page."""
     p = paths()
     os.makedirs(common.STATE, exist_ok=True)
     with open(p['lock'], 'w', encoding='utf-8') as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
+        if not locked(lock, sleep):
             return {'status': 'failed', 'code': 'busy', 'detail': '',
                     'message': 'another Apply or a Core Rule Set install is running'}
         return applied(config, run, sleep, listen_found)
@@ -817,9 +852,7 @@ def renewed(config=None, run=subprocess.run, sleep=time.sleep):
     p = paths()
     os.makedirs(common.STATE, exist_ok=True)
     with open(p['lock'], 'w', encoding='utf-8') as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
+        if not locked(lock, sleep):
             return {'status': 'failed', 'code': 'busy', 'renewed': []}
         try:
             root = common.read_root(config)
@@ -910,11 +943,11 @@ def logs_cap():
 
 
 def prune(root=None, today=None, cap=None):
-    """The audit and error logs' day files older than preserve() days taken away, and then, while those left
-    hold more than logs_cap() (or cap), the oldest days' - never today's: [their names]."""
-    days = preserve(root)
+    """The audit and error logs' day files older than preserve() days taken away - none for its age where
+    config.xml could not be read (root None): how many days its owner keeps is not known then - and then, while
+    those left hold more than logs_cap() (or cap), the oldest days' - never today's: [their names]."""
     day = today or datetime.date.today()
-    oldest = (day - datetime.timedelta(days=days)).strftime('%Y%m%d')
+    oldest = (day - datetime.timedelta(days=preserve(root))).strftime('%Y%m%d') if root is not None else ''
     gone, kept = [], []
     try:
         names = sorted(os.listdir(common.LOGS))

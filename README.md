@@ -52,7 +52,7 @@ and passed to the site's backend.
 > site's methods, content types and request body limits, and the Core Rule Set's line chosen and followed
 > each day. Not run yet on a plain OPNsense, nor in a browser.
 
-<p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#engine-and-why-it-is-not-the-plans">Engine, and why it is not the plan's</a> &middot; <a href="#where-the-rules-come-from">Where the rules come from</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
+<p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#engine-and-why-this-one">Engine, and why this one</a> &middot; <a href="#where-the-rules-come-from">Where the rules come from</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
 ## What it does
 
@@ -125,7 +125,7 @@ installed), one page, off by default:
   Backend. The host name the browser asked for is passed on (`ProxyPreserveHost`, for backends that serve
   several sites) and asked of the backend too (SNI), so the backend must present a certificate for the
   site's public name. A backend whose certificate names only itself needs the check turned off for its
-  site; a switch per site to pass the backend's own name instead is for the plan's next part. A
+  site; there is no switch yet to pass the backend's own name instead. A
   certificate renewed in System: Trust - os-acme-client renews them in place, and OPNsense tells no plugin -
   is served from the next Apply, or within a day without one: each day at 04:17 the certificates Apache
   serves are compared with System: Trust's, and one renewed is written again and - once Apache's own test
@@ -147,7 +147,8 @@ installed), one page, off by default:
   own messages beside it (`error_YYYYMMDD.log`). Both kept as long as OPNsense keeps its own logs (System:
   Settings: Logging, 31 days by default), and under a total size - the smaller of 512 MiB and a quarter of
   the file system they are on, the oldest days going first, never today's: a day's own growth is not
-  bounded. The Incidents tab reads it.
+  bounded. A night config.xml cannot be read, how many days are kept is not known, and none goes for its age.
+  The Incidents tab reads it.
 - **Apply** - writes Apache's configuration from the page's settings with the plugin's templates
   (`templates/OPNsense/ModSecurity`), has Apache test it (`httpd -t`), and only then starts or reloads Apache
   with it: a configuration Apache refuses is put back as it was, and Apache goes on with what it had.
@@ -155,10 +156,13 @@ installed), one page, off by default:
   certificates it names - are kept until Apache runs the new ones: a graceful restart Apache does not survive
   (a port another program holds) puts them back and starts Apache with them again, and the page says the one
   before runs again; where those do not start, as after an update of Apache's packages that moved a module
-  they name, Apache is started with the new ones; where neither starts, and where Apache was not running and
-  its start fails, the files before are in place and Apache is stopped. A reload is waited for until Apache's
-  own log says it is done, 30 seconds at most. A site that cannot be served - a certificate without its key,
-  no port for its kind - is left out, named on the page with its reason.
+  they name, or cannot be put back, the disk being full, Apache is started with the new ones; where neither
+  starts, and where Apache was not running and its start fails, the files before are in place, as far as there
+  is room for them, and Apache is stopped. A reload is waited for until Apache's own log says it is done, 30
+  seconds at most - in its own lines there, never in those of a request, which hold what a client sent. An
+  Apply asked for while another one, or an install of the Core Rule Set, is under way waits for it to end, 30
+  seconds at most: OPNsense tells of a new address once. A site that cannot be served - a certificate without
+  its key, no port for its kind - is left out, named on the page with its reason.
 - **System: Services** lists it while it is on; it starts at boot while it is on.
 
 A backend receives each request with the host name the browser asked for, `X-Forwarded-Proto` (`http` or
@@ -170,20 +174,20 @@ Nothing here adds a firewall rule: a site reached from another network needs a r
 passing its port to This Firewall, which the page reminds of. A site published by a port forward instead
 never meets the rules.
 
-**On an XGS appliance** a fifth card says what phase 0 measured: a site behind the firewall runs on the host
+**On an XGS appliance** a fifth card says what the first lab measured: a site behind the firewall runs on the host
 processor, never in hardware - a reverse proxy ends every connection on the firewall, which neither of
 os-xgs-npu's flow makers offloads (a way out by `lo0`); on the second XGS 3300 (its coprocessor on vendor
 version 22), 2,000 requests one at a time through Apache and the Core Rule Set at paranoia level 1 (plain
 HTTP, Detection only): 148 a second, no flow in hardware, and about 75 a second for each host core, derived
-from the processor time a request took - not a load test. On the XGS 136: phase 0's measurement across F1
-not made. The cost of each paranoia level, measured with the client on the firewall
+from the processor time a request took - not a load test. On the XGS 136 the same across F1 was
+not measured. The cost of each paranoia level, measured with the client on the firewall
 itself on the second XGS 3300 on 2026-11-29 and on the XGS 136 on 2026-11-30, is under
 [What is tested](#what-is-tested).
 
-## Engine, and why it is not the plan's
+## Engine, and why this one
 
-The plan names libmodsecurity 3 with nginx's module, loaded into os-nginx's nginx. Phase 0 found that
-cannot be built as written on OPNsense 26.7.9 (read on the second XGS 3300, 2026-11-19): OPNsense's
+The first thought was libmodsecurity 3 with nginx's module, loaded into os-nginx's nginx. That
+cannot be done on OPNsense 26.7.9 (read on the second XGS 3300, 2026-11-19): OPNsense's
 repository has neither libmodsecurity 3 nor its nginx connector, its nginx is built with `MODSECURITY3=off`
 (and NAXSI on), os-nginx's `nginx.conf` writes a fixed list of `load_module` lines with no place for
 another, and a separate nginx would be the same package with the same module missing. What OPNsense's
@@ -215,7 +219,7 @@ never takes a release older than the one installed of the same line; choosing th
 newest one is the way back, and Install takes it then.
 
 **Each day** (`cron.d`, 04:47), while the plugin is on, a Core Rule Set is installed and Settings' *Follow the
-line by itself* is on - its default, the plan's periodic download - the newest signed release of the line is
+line by itself* is on - its default - the newest signed release of the line is
 installed as Install installs it and applied; where Apache refuses the whole configuration with it, the version
 before is made current again. A release not signed, or a list that cannot be read, changes nothing, and is
 tried again the next day; a Core Rule Set of another line than the one followed is never changed by itself.
@@ -238,8 +242,11 @@ The page then says it was installed by hand.
 
 - **change the web GUI** - its port, its interfaces, its redirect: a port it holds is refused;
 - **add a firewall rule**, or a port forward;
-- **inspect what a site sends back** - responses pass unread (`SecResponseBodyAccess Off`, as phase 0
-  measured), so the Core Rule Set's rules on responses do not run;
+- **inspect what a site sends back** - responses pass unread (`SecResponseBodyAccess Off`, as in the first
+  lab), so the Core Rule Set's rules on responses do not run;
+- **take a JSON or XML body apart** - a form's fields are inspected one by one, whatever way it is sent. A body
+  in JSON or XML is not split into its values: a few of the Core Rule Set's rules look at it as one text, and
+  the ones for SQL injection and scripts do not. An attack inside such a body passes;
 - **HTTP/2 or WebSocket** - Apache speaks HTTP/1.1, to clients and to backends;
 - **limit a flood of connections** - each request is read within bounds (`mod_reqtimeout`: the headers in 20
   to 40 seconds, the body at 500 bytes a second), so a slow client frees its worker; how many connections
@@ -261,8 +268,8 @@ The page then says it was installed by hand.
   of each level and the package were run then too ([What is tested](#what-is-tested)).
 - **the lab** - run on 2026-11-20 on the second XGS 3300, the XGS 136 and a plain OPNsense in plain
   HTTP ([What is tested](#what-is-tested)); TLS - a site's certificate, an HTTPS backend's - run on
-  the second XGS 3300 and the XGS 136 on 2026-11-22, with test certificates made on each box. The
-  plan's test: a site behind the firewall, known attacks - SQL injection, a script tag, a path with
+  the second XGS 3300 and the XGS 136 on 2026-11-22, with test certificates made on each box. What
+  was tried: a site behind the firewall, known attacks - SQL injection, a script tag, a path with
   `../` - refused in Blocking and logged in Detection only, ordinary requests passing, each finding
   in the log with its rule id; on the second XGS 3300, the XGS 136 and a plain OPNsense. Not
   measured yet: false positives on real sites; the grid's refusal shown in OPNsense's dialog (the
@@ -305,7 +312,7 @@ saved, the exclusions' switch unchecked, an exclusion from an incident added ena
 written for every site, a limit without files above the one with them given, a value of no kind
 passed to the grid - each was caught.
 
-The plan's test for the second part, on the second XGS 3300, the XGS 136 and a plain OPNsense, as a
+The test of the second part, on the second XGS 3300, the XGS 136 and a plain OPNsense, as a
 user meets it: a site behind the firewall in Detection only, an SQL injection, a script tag and a
 `../` path sent, each shown in the Incidents tab as detected with its rule id (942100, 941100,
 930100), its site, its path without the query and its score; in Blocking the same refused with 403
@@ -322,7 +329,7 @@ follow by its configd action - with no release published, it says so and changes
 On the second XGS 3300 (its coprocessor on vendor version 22) and the XGS 136 (vendor version 21), both on
 OPNsense 26.7.9_1, on 2026-11-22 between 04:38 and 05:10 UTC, from that branch: each box from one without the
 plugin or Apache, the plugin installed by `install/install.sh` from a tree of the branch, the Core Rule Set
-v4.25.2 installed by hand (its sha256 phase 0's, 27 rule files), the site's backend on the firewall itself and
+v4.25.2 installed by hand (the sha256 of the first lab's, 27 rule files), the site's backend on the firewall itself and
 the requests sent across F1 - every point below on both boxes unless one is named. The Incidents tab and the
 Exclude button were run through the page's own API, with the fields the page's script sends; the page was
 not opened in a browser.
@@ -382,7 +389,7 @@ five packages from OPNsense's repository):
   script tag 403, shop's level-2 request 200, a host no site names 403, nothing on 8080 at the management
   interface's address;
 - **times** - Apply as a reload 0.70 to 0.71 s, as a start 0.80 to 0.81 s, `httpd -t` 0.11 to 0.12 s, three
-  times each; 2 processes, 109,984 KiB resident (phase 1: 109,484 KiB);
+  times each; 2 processes, 109,984 KiB resident (the first part alone: 109,484 KiB);
 - **the cost of each paranoia level** - Apache's `ab` on the firewall itself with keep-alive, a plain GET of
   the site, every answer 200; the client, Apache and the backend share the box's 8 host cores, so it is not a
   load test:
@@ -401,7 +408,7 @@ five packages from OPNsense's repository):
   For comparison, the same Apache with the rule engine off: 2,095.6 a second on one connection and 3,046.4 on
   four, 0.16 to 0.17 ms of processor time a request; the backend alone 3,191.6. With four connections the host
   was 49% idle. By Apache's processor time, level 1 comes to about 207 requests a second for each host core;
-  the fifth card's figures are phase 0's, with the client across F1;
+  the fifth card's figures are the first lab's, with the client across F1;
 - **the package** - `tools/make-package.sh` built os-modsecurity-1.0.1.pkg (70,281 bytes, 33 files). Two
   faults were found: on a box without Apache `pkg add` stopped at "Missing dependency 'ap24-mod_security'"
   and installed nothing, as make-package.sh did not say to install the two packages first; and `pkg delete`
@@ -578,7 +585,7 @@ back after a reload or a start Apache did not survive, the reload taken as done 
 left out, the grid's switch saved unchecked, a renewed certificate not taken, Install's and Apply's codes
 dropped, a refused Apply keeping the new rules, and the rest.
 
-Measured in phase 0, on the second XGS 3300 (its coprocessor on vendor version 22; its lab, 2026-11-20,
+Measured first, on the second XGS 3300 (its coprocessor on vendor version 22; its lab, 2026-11-20,
 Apache and the Core Rule Set v4.25.2 as that lab configured them, not this plugin): in Detection only an
 SQL injection, a script tag and a path with `../` passed and were logged with rule ids of 942, 941 and
 930; in Blocking the three were refused with 403 and a plain request answered 200; the audit log in JSON
@@ -592,7 +599,7 @@ after it:
 
 - **the packages and the rules** - apache24 and ap24-mod_security from OPNsense's own repository (5 packages,
   mod_reqtimeout there); the Core Rule Set v4.25.2 installed by hand, its signature good by the pinned key and
-  its sha256 phase 0's, 27 rule files; Settings' Install says, in its own words, that no release of the 4.25
+  its sha256 the first lab's, 27 rule files; Settings' Install says, in its own words, that no release of the 4.25
   line is published for the plugin yet, and changes nothing;
 - **the web GUI** - a port the GUI holds refused, with the message on how to move the GUI, config.xml unchanged;
 - **one site, Detection only** - Apply 0.7 to 0.8 s, Apache running on F1's addresses alone; an SQL injection,
@@ -636,10 +643,27 @@ configuration before kept and Apache answering on it, and a start that fails the
 with the configuration before; a certificate renewed in place in System: Trust served only after the daily
 check, which reloads Apache, config.xml unchanged.
 
-Not tested: false positives on real sites; the page in a browser - its grids, the Exclude button
-clicked, the dialog's refusals, both themes and the Arabic page (its pictures are taken in one
-sitting at the end); a plain OPNsense for the second part and for TLS (the lab's virtual machines
-wait to be started, which needs administrator rights on the machine that hosts them). Not known: why
+On the second XGS 3300 on 2026-12-29, with OPNsense 26.7.11, 1.0.4 first and then this code. The site was the
+lab's own in Detection only, its backend the firewall's web interface, and in place of the Core Rule Set stood
+thirteen files made for the trial, one of them with a rule for `' OR '1'=`:
+
+- **a new HTTP port that another program holds, while requests name "configured -- resuming normal
+  operations" in their path** - 1.0.4 said "Apache reloaded with 1 site" while Apache had ended and no site
+  was published; this code says "Apache could not run the new configuration", with Apache's own line, and the
+  configuration before runs again on 8088;
+- **the same with no room left in the plugin's folder** - with 1.0.4 the answer was that the configuration
+  before had been put back, while Apache ran the new one, on the new port; this code says that Apache
+  started, and names the new one in the answer;
+- **an Apply asked for while another one holds the lock** - 1.0.4 answered "busy" at once; this code waited
+  8 seconds for a lock held 8 seconds and applied, and answered "busy" after 30 seconds for one held 40;
+- **the page** - its five tabs without an error in the browser's console. With no answer to the save in
+  Settings 1.0.4 left "Applied. Sites published: 1." standing, and with none to an Apply an empty line; this
+  code says "No answer could be read." both times. Exclude on an incident added its exclusion, not enabled;
+  the dialogs of a site and of an exclusion said what was missing; and the exclusion was removed again.
+
+Not tested: false positives on real sites; the page's pictures; a plain OPNsense for the second part and for
+TLS (the lab's virtual machines wait to be started, which needs administrator rights on the machine that hosts
+them). Not known: why
 the XGS 136's first boot with the second part's configuration, on 2026-11-30, left it without an
 answer on F1 for 12 h 43 min; the three boots after it, with the same configuration, did not.
 
@@ -675,7 +699,8 @@ OPNsense's repository. It checks the PHP with `php -l` and the Python with `py_c
 anything is copied, copies `src/` onto `/usr/local`, puts the page in the menu (`place-menu.sh`: XGS
 with os-xgs-npu, Services without), and stops Apache, or applies again where the plugin is on: no
 site is published until it is turned on in Settings and the Core Rule Set is installed. Safe to run
-again: the settings in config.xml and the Core Rule Set installed are kept.
+again: the settings in config.xml and the Core Rule Set installed are kept, and where the disk has no room
+for the new files, the ones before stay as they were.
 
 The `install/uninstall.sh` of the tree installed, `sh
 /root/os-modsecurity-<tag>/install/uninstall.sh`, stops Apache and removes the plugin's files, its
@@ -742,7 +767,8 @@ update, the firewall short of memory or room - is no failure: every part stays a
 a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
 with the library still left out, has failed.
 
-The self-checks of all the plugins installed look one after another, never all at once. The record of the
+The self-checks of all the plugins installed look one after another, so that they do not load the firewall
+together; one that has waited half an hour for its turn looks all the same. The record of the
 last one is `/var/db/os-modsecurity/selfcheck.json`. It cannot see what no file and no command shows: how OPNsense
 behaves with real traffic.
 

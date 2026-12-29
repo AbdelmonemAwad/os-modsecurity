@@ -16,10 +16,9 @@ which their absolute paths are moved into the temporary root - /usr/local, /var/
 /var/log/modsecurity, /var/tmp/os-modsecurity, /var/run/modsecurity, PHP's /var/lib/php/tmp and
 /var/lib/php/cache, the caches in /tmp, /conf/config.xml, /bin/pkill, /usr/sbin/daemon, /etc/rc.subr - and stand-ins answer
 for what only a firewall has: service, configctl, pkill, daemon, pkg, httpd and rc.subr, each writing down how it was
-called (pkill kills nothing here). What FreeBSD does otherwise is bridged in the copy: BSD's `cp -R dir/`
-copies what dir holds, written `dir/.` for GNU's cp; BSD's `mktemp -t prefix` takes a prefix, which a
-stand-in gives GNU's mktemp; and install's -o root -g wheel, which a test run by anyone cannot take, is left
-out by a stand-in.
+called (pkill kills nothing here). What FreeBSD does otherwise is bridged in the copy: BSD's `mktemp -t
+prefix` takes a prefix, which a stand-in gives GNU's mktemp; and install's -o root -g wheel, which a test
+run by anyone cannot take, is left out by a stand-in.
 
 What is checked is what the scripts do: Apache and ModSecurity installed where they are not there, and
 nothing copied when they cannot be, or with a syntax error - no package installed then either; which files
@@ -131,7 +130,6 @@ class Box:
                           r'/var/db/os-modsecurity|/var/log/modsecurity|/var/tmp/os-modsecurity|/var/run/modsecurity|'
                           r'/conf/config\.xml|/bin/pkill|/usr/sbin/daemon\b|/etc/rc\.subr)',
                           lambda m: self.fake + m.group(1), text)
-            text = text.replace('cp -R "${HERE}/src/" ', 'cp -R "${HERE}/src/." ')
             with open(path, 'w', encoding='utf-8', newline='\n') as handle:
                 handle.write(text)
         hook = self.fake + HOOK
