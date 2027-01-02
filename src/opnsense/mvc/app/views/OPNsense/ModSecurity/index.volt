@@ -32,12 +32,11 @@
     .xgs-card .fa { opacity: 0.35; float: inline-end; font-size: 18px; margin-top: 2px; }
     .xgs-head { padding-top: 5px; padding-bottom: 5px; font-size: 16px; }
     /* KIT-CSS-END */
-    /* A grid whose columns fill the width shows a one-pixel sideways bar when no vertical one takes the
-       difference; wide screens never need to scroll it sideways. */
-    @media (min-width: 768px) {
-        #grid-sites .tabulator-tableholder, #grid-exclusions .tabulator-tableholder,
-        #grid-incidents .tabulator-tableholder { overflow-x: hidden; }
-    }
+    /* A theme's line of one pixel beside a grid's rows makes them wider than the grid, and a bar stood under each
+       table: without that line a bar is there when a column is out of view, and it leads to it. */
+    .tabulator .tabulator-tableholder, .tabulator .tabulator-tableholder .tabulator-table { border-left-width: 0; border-right-width: 0; }
+    /* a title of two words takes two lines; a word is never parted */
+    .tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title { white-space: normal; word-break: normal; }
     .ms-lines { padding: 0 0 10px; }
     .ms-lines > div { margin-top: 2px; }
     .ms-foot { padding: 0 15px 15px; }
@@ -83,6 +82,22 @@
             });
         }
         /* KIT-JS-END */
+
+        /* HELP-BEGIN */
+        /* "full help" of a tab: OPNsense 26.7.3 and later opens the help of the form around the switch, and around this one
+           there is none. So the page opens what stands in no form, and keeps the switches of its tabs alike. */
+        function full_help() {
+            const outside = function () {
+                return $(this).closest('form[id^="frm"]').length === 0;
+            };
+            const $switches = $('[id*="show_all_help"]').filter(outside);
+            $switches.click(function () {
+                const on = $(this).hasClass('fa-toggle-on');
+                $switches.toggleClass('fa-toggle-on text-success', on).toggleClass('fa-toggle-off text-danger', !on);
+                $('[data-for*="help_for"]').filter(outside).toggleClass('show', on).toggleClass('hidden', !on);
+            });
+        }
+        /* HELP-END */
 
         /* the service's card, by status.py's state: [class, value, sub-line] */
         const states = {
@@ -444,6 +459,7 @@
             del: '/api/modsecurity/settings/del_site/',
             toggle: '/api/modsecurity/settings/toggle_site/',
             options: Object.assign(empty_by_grid('#ms-sites-empty', "{{ lang._('No site yet: add one with the + button, then Apply.') }}"), {
+                responsive: true,
                 formatters: {
                     hostnames: function (column, row) {
                         return '<span dir="ltr">' + String(row.hostnames || '').split(',').join(', ') + '</span>';
@@ -473,6 +489,7 @@
             del: '/api/modsecurity/settings/del_exclusion/',
             toggle: '/api/modsecurity/settings/toggle_exclusion/',
             options: Object.assign(empty_by_grid('#ms-exclusions-empty', "{{ lang._('No exclusion yet: add one with the + button, or with Exclude on the Incidents tab, then Apply.') }}"), {
+                responsive: true,
                 formatters: {
                     ltr: function (column, row) {
                         return row[column.id] ? '<span dir="ltr">' + String(row[column.id]).split(',').join(', ') + '</span>' :
@@ -502,6 +519,7 @@
             search: '/api/modsecurity/service/search_incidents',
             options: {
                 selection: false,
+                responsive: true,
                 requestHandler: function (request) {
                     incidents_phrase = request && request.searchPhrase ? String(request.searchPhrase) : '';
                     return request;
@@ -610,6 +628,7 @@
         cards_wait('#ms-cards', ["{{ lang._('Service') }}", "{{ lang._('Sites') }}", "{{ lang._('Core Rule Set') }}",
             "{{ lang._('Listening') }}"]);
         refresh();
+        full_help();
         keep_tab();
     });
 </script>
