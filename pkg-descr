@@ -21,6 +21,11 @@ rule.
 Plugin Changelog
 ================
 
+1.0.6
+
+* Every column of the tables can be reached in a window of 1280 pixels,
+  and full help opens again
+
 1.0.5
 
 * Apply could say that Apache was reloaded, or that the configuration
