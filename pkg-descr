@@ -23,8 +23,14 @@ Plugin Changelog
 
 1.0.6
 
-* Every column of the tables can be reached in a window of 1280 pixels,
-  and full help opens again
+* In a window of 1280 pixels, as on many laptops, every column of the
+  tables can be reached: where one is out of view, a bar under the table
+  leads to it. That bar was missing. A value, or the name of a column,
+  that is longer than its column goes on in a second line and is no
+  longer cut (AbdelmonemAwad/os-xgs-npu#1661)
+* The switch "full help" opens the help of the tab again, and closes it.
+  Since OPNsense 26.7.3 it turned green and opened nothing
+  (AbdelmonemAwad/os-xgs-npu#1666)
 
 1.0.5
 
