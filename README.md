@@ -24,6 +24,10 @@ A Web Application Firewall in front of the sites published through the firewall:
 on the firewall by an Apache of the plugin's own, inspected by ModSecurity with the OWASP Core Rule Set,
 and passed to the site's backend.
 
+**How to use its page**, tab by tab, with pictures and what each value means:
+[the user guide](https://npuforge.org/docs/manual/web-application-firewall/), and
+[the same in Arabic](https://npuforge.org/ar/manual/web-application-firewall/).
+
 > **1.0.5, the latest (2026-12-29):** Apply says which configuration Apache runs, and is no longer misled by
 > a request's text in Apache's log
 > ([its notes](https://github.com/AbdelmonemAwad/os-modsecurity/releases/tag/v1.0.5)). 1.0.4 (2026-12-26)
@@ -45,7 +49,7 @@ and passed to the site's backend.
 > again on 2026-11-30:** the Incidents
 > tab - what the rules found, from the audit log, each finding with its rule id - the Exclusions tab, each
 > site's methods, content types and request body limits, and the Core Rule Set's line chosen and followed
-> each day. Not run yet on a plain OPNsense, nor in a browser.
+> each day. Not run yet on a plain OPNsense.
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#engine-and-why-this-one">Engine, and why this one</a> &middot; <a href="#where-the-rules-come-from">Where the rules come from</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -267,11 +271,8 @@ The page then says it was installed by hand.
   was tried: a site behind the firewall, known attacks - SQL injection, a script tag, a path with
   `../` - refused in Blocking and logged in Detection only, ordinary requests passing, each finding
   in the log with its rule id; on the second XGS 3300, the XGS 136 and a plain OPNsense. Not
-  measured yet: false positives on real sites; the grid's refusal shown in OPNsense's dialog (the
-  page in a browser, below); what an audit record's rule messages (part H) hold of a masked header;
-  TLS's cost.
-- **the page in a browser** - not opened yet, in either theme or language: its pictures are taken in one
-  sitting at the end, signed in to each box's web GUI.
+  measured yet: false positives on real sites; the grid's refusal shown in OPNsense's dialog;
+  what an audit record's rule messages (part H) hold of a masked header; TLS's cost.
 
 ## What is tested
 
