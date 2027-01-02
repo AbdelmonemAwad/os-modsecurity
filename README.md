@@ -28,9 +28,11 @@ and passed to the site's backend.
 [the user guide](https://npuforge.org/docs/manual/web-application-firewall/), and
 [the same in Arabic](https://npuforge.org/ar/manual/web-application-firewall/).
 
-> **1.0.5, the latest (2026-12-29):** Apply says which configuration Apache runs, and is no longer misled by
-> a request's text in Apache's log
-> ([its notes](https://github.com/AbdelmonemAwad/os-modsecurity/releases/tag/v1.0.5)). 1.0.4 (2026-12-26)
+> **1.0.6, the latest (2027-01-02):** every column of the tables can be reached in a window of 1280 pixels,
+> and *full help* opens again
+> ([its notes](https://github.com/AbdelmonemAwad/os-modsecurity/releases/tag/v1.0.6)). 1.0.5 (2026-12-29):
+> Apply says which configuration Apache runs, and is no longer misled by a request's text in Apache's log.
+> 1.0.4 (2026-12-26)
 > brought the self-check.
 >
 > **1.0.3 (2026-12-20):** every source file names where it comes from, and the scripts say so in
