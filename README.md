@@ -53,6 +53,20 @@ and passed to the site's backend.
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#engine-and-why-this-one">Engine, and why this one</a> &middot; <a href="#where-the-rules-come-from">Where the rules come from</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
+<p>
+<a href="https://npuforge.org/docs/manual/web-application-firewall/"><picture>
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/tour/os-modsecurity-dark.svg">
+  <source media="(min-width: 641px) and (prefers-color-scheme: light)" srcset="https://npuforge.org/readme/tour/os-modsecurity-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/tour/os-modsecurity-narrow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://npuforge.org/readme/tour/os-modsecurity-narrow-light.svg">
+  <img src="https://npuforge.org/readme/tour/os-modsecurity-light.svg" alt="XGS: Web Application Firewall in OPNsense on an XGS 3300, one tab after the other, and under each page what was measured: 403 for an injection into a database, a script in a field and a path that climbs out: each stopped by its rule; 1 field of one site let past one rule, with everything else still looked at; 0.44 s to show a thousand incidents, or the end of a day’s file of 100 MiB; 803 a second in Blocking at the first level with four connections; 542 at the fourth." width="100%">
+</picture></a>
+</p>
+
+**Its page** on the second XGS 3300 with the lab's own traffic, one tab after the other, and under each what was
+measured. What each part of it does, step by step:
+[the user guide](https://npuforge.org/docs/manual/web-application-firewall/).
+
 ## What it does
 
 **Services: Web Application Firewall** (XGS: Web Application Firewall, order 67, when os-xgs-npu is
